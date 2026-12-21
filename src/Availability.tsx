@@ -1,5 +1,5 @@
 import { CarFront, Bike, Truck, RefreshCw, Navigation, MapPin } from 'lucide-react'
-import { kinds, projected, recommend, rates, type Kind, type Lot } from '../shared/parking'
+import { kinds, projected, recommend, type Kind, type AvailabilityRow } from '../shared/parking'
 import { Scene } from './Scene'
 import { cash } from './client'
 const icons = { Compact: CarFront, Motorcycle: Bike, Large: Truck }
@@ -26,7 +26,7 @@ export function Availability({
   updated,
   error,
 }: {
-  lots: Lot[]
+  lots: AvailabilityRow[]
   kind: Kind
   choose: (k: Kind) => void
   refresh: () => void
@@ -34,6 +34,7 @@ export function Availability({
   error: string
 }) {
   const visible = lots.filter((l) => l.kind === kind)
+  const rate = visible[0]?.rate
   const total = visible.reduce((sum, l) => sum + l.total, 0)
   const free = visible.reduce((sum, l) => sum + l.free, 0)
   const pick = recommend(lots, kind)
@@ -122,14 +123,16 @@ export function Availability({
           </p>
         </>
       )}
-      <section className="rates">
-        <h2>Parking rates</h2>
-        <p>
-          {cash(rates[kind].first)} for the first hour · {cash(rates[kind].next)} per additional
-          started hour · {cash(rates[kind].lost)} lost ticket fee
-        </p>
-        <small>Under one minute is free. Pay cash at the exit gate.</small>
-      </section>
+      {ready && rate && (
+        <section className="rates">
+          <h2>Parking rates</h2>
+          <p>
+            {cash(rate.first)} for the first hour · {cash(rate.next)} per additional started hour ·{' '}
+            {cash(rate.lost)} lost ticket fee
+          </p>
+          <small>Under one minute is free. Pay cash at the exit gate.</small>
+        </section>
+      )}
     </>
   )
 }

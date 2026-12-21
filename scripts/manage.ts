@@ -1,3 +1,4 @@
+import { migrate } from './migrate'
 import { readFile } from 'node:fs/promises'
 import { connect, transaction } from '../server/db'
 import { hashPassword } from '../server/auth'
@@ -6,9 +7,7 @@ const pool = connect()
 const [action, name, role] = process.argv.slice(2)
 try {
   if (action === 'migrate') {
-    await transaction(pool, async (db) => {
-      await db.query(await readFile('db/001_core.sql', 'utf8'))
-    })
+    await migrate(pool)
   } else if (action === 'import-open') {
     await transaction(pool, async (db) => {
       await db.query(await readFile('db/import-open.sql', 'utf8'))

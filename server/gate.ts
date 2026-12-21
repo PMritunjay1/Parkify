@@ -1,6 +1,13 @@
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
-import { fee, kinds, rates, recommend, type Stay, type Lot } from '../shared/parking'
+import {
+  fee,
+  kinds,
+  recommend,
+  type Stay,
+  type AvailabilityRow,
+  type Tariff,
+} from '../shared/parking'
 import { audit, Problem, transaction } from './db'
 import { type Actor, requireAdmin } from './auth'
 
@@ -20,17 +27,25 @@ const exit = z.strictObject({
 })
 const duplicate = () => new Problem(409, 'Request key already used for another operation.')
 export async function availability(db: Pool | PoolClient) {
-  const result = await db.query<Lot>(`SELECT lot,kind,count(*) FILTER (WHERE NOT closed)::int total,
+  const result =
+    await db.query<AvailabilityRow>(`WITH capacity AS (SELECT lot,kind,count(*) FILTER (WHERE NOT closed)::int total,
  count(*) FILTER (WHERE NOT closed AND s.id IS NULL)::int free
  FROM parkify.bays b LEFT JOIN parkify.stays s ON s.bay=b.code AND s.exited IS NULL
- GROUP BY lot,kind ORDER BY lot,kind`)
+ GROUP BY lot,kind)
+ SELECT c.*,json_build_object('first',t.first_paise,'next',t.next_paise,'lost',t.lost_paise) AS rate
+ FROM capacity c JOIN LATERAL (SELECT * FROM parkify.tariffs WHERE kind=c.kind AND starts_at<=now() ORDER BY starts_at DESC LIMIT 1) t ON true ORDER BY c.lot,c.kind`)
   return result.rows
 }
-const selectStay = `SELECT s.id,plate,bay,lot,kind,entered,exited,received,penalty,
+const selectStay = `SELECT s.id,plate,bay,lot,t.kind,entered,exited,received,penalty,
+ json_build_object('first',t.first_paise,'next',t.next_paise,'lost',t.lost_paise) AS rate,
  floor(extract(epoch FROM (clock_timestamp()-entered))*1000)::float8 AS elapsed
- FROM parkify.stays s JOIN parkify.bays b ON b.code=s.bay`
-function price({ elapsed, ...row }: Omit<Stay, 'due'> & { elapsed: number }) {
-  return { ...row, due: row.received ?? fee(row.kind, elapsed) }
+ FROM parkify.stays s JOIN parkify.bays b ON b.code=s.bay JOIN parkify.tariffs t ON t.id=s.tariff_id`
+function price({
+  elapsed,
+  rate,
+  ...row
+}: Omit<Stay, 'due' | 'lostFee'> & { elapsed: number; rate: Tariff }) {
+  return { ...row, lostFee: rate.lost, due: row.received ?? fee(rate, elapsed) }
 }
 async function ticket(db: PoolClient, id: string) {
   const {
@@ -106,7 +121,7 @@ export async function settle(pool: Pool, user: Actor, body: unknown) {
       return ticket(db, data.id)
     }
     const stay = await ticket(db, data.id)
-    const penalty = data.lost ? rates[stay.kind].lost : 0
+    const penalty = data.lost ? stay.lostFee : 0
     if (stay.due + penalty !== data.amount)
       throw new Problem(409, 'Price changed. Look up this ticket again.')
     await db.query(

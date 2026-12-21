@@ -1,3 +1,4 @@
+import { migrate } from '../scripts/migrate'
 import { readFile } from 'node:fs/promises'
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -70,7 +71,9 @@ test('migration rejects drift and preserves old ticket identity and UTC time', a
 })
 test('fee boundaries and projected utilization', () => {
   assert.deepEqual(
-    [0, 59999, 60000, 3600000, 3600001, 7200000].map((ms) => fee('Compact', ms)),
+    [0, 59999, 60000, 3600000, 3600001, 7200000].map((ms) =>
+      fee({ first: 2500, next: 1200, lost: 25000 }, ms),
+    ),
     [0, 0, 2500, 2500, 3700, 3700],
   )
   assert.equal(
@@ -101,7 +104,7 @@ test('deny cross-origin requests, malformed payloads, role and session bypasses'
     lots.reduce((n: number, l: { free: number }) => n + l.free, 0),
     300,
   )
-  assert.deepEqual(Object.keys(lots[0]).sort(), ['free', 'kind', 'lot', 'total'])
+  assert.deepEqual(Object.keys(lots[0]).sort(), ['free', 'kind', 'lot', 'rate', 'total'])
 })
 test('six parallel entries balance lots, identical retry returns original ticket', async () => {
   const requests = Array.from({ length: 6 }, (_, i) => ({
@@ -169,6 +172,32 @@ test('exact server price, one receipt under contention, lost ticket requires adm
     admin,
   )
   assert.equal((await lost.json()).penalty, 25000)
+})
+test('reapplying migrations preserves data and new tariffs only affect future entries', async () => {
+  await migrate(db.pool)
+  const query = 'DL01AB0002'
+  const [original] = await (await call('lookup', { query }, operator)).json()
+  assert.equal(original.lostFee, 25000)
+  await db.pool.query(
+    "INSERT INTO parkify.tariffs(kind,starts_at,first_paise,next_paise,lost_paise) VALUES ('Compact',now(),4000,2000,30000)",
+  )
+  const [same] = await (await call('lookup', { query }, operator)).json()
+  assert.equal(same.lostFee, 25000)
+  const next = await (
+    await call('entry', { plate: 'DL01AB9876', kind: 'Compact', key: uuid() }, operator)
+  ).json()
+  assert.equal(next.lostFee, 30000)
+  const lots = await (await call('lots')).json()
+  assert.equal(lots.find((l: { kind: string }) => l.kind === 'Compact').rate.first, 4000)
+  await assert.rejects(db.pool.query('UPDATE parkify.tariffs SET next_paise=0'), { code: '23514' })
+  await assert.rejects(
+    db.apiPool.query('UPDATE parkify.stays SET received=received+1 WHERE exited IS NOT NULL'),
+    { code: '23514' },
+  )
+  await assert.rejects(
+    db.pool.query("INSERT INTO parkify.bays(code,lot,kind) VALUES ('Q1','Unknown','Compact')"),
+    { code: '23503' },
+  )
 })
 test('messages are rate limited across requests and resolved by admin', async () => {
   const data = { email: 'test@example.org', body: 'Gate not working' }

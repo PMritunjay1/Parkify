@@ -1,3 +1,4 @@
+import { migrate } from './migrate'
 import EmbeddedPostgres from 'embedded-postgres'
 import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -28,8 +29,8 @@ export async function localDatabase(port: number) {
     await pg.stop()
   }
   try {
-    for (const file of ['001_core', 'sample-inventory'])
-      await pool.query(await readFile('db/' + file + '.sql', 'utf8'))
+    await migrate(pool)
+    await pool.query(await readFile('db/sample-inventory.sql', 'utf8'))
     const pass = randomBytes(15).toString('hex')
     await pool.query(
       "INSERT INTO parkify.staff(username,role,password_hash) VALUES ('admin','admin',$1),('operator','operator',$1)",

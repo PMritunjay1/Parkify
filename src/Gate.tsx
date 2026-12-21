@@ -1,7 +1,7 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Printer, Search, ArrowRight } from 'lucide-react'
-import { type Stay, type Kind, rates } from '../shared/parking'
+import { type Stay, type Kind } from '../shared/parking'
 import { VehiclePicker } from './Availability'
 import { cash, api, message, time } from './client'
 function Ticket({ stay }: { stay: Stay }) {
@@ -57,7 +57,7 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
     setError('')
     try {
       if (stay) {
-        const amount = stay.due + (lost ? rates[stay.kind].lost : 0)
+        const amount = stay.due + (lost ? stay.lostFee : 0)
         const receipt = await api<Stay>('exit', { key, id: stay.id, lost, amount })
         setRows([receipt])
         refresh()
@@ -156,12 +156,11 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
                       setKey(crypto.randomUUID())
                     }}
                   />{' '}
-                  Lost ticket · add {cash(rates[stay.kind].lost)}
+                  Lost ticket · add {cash(stay.lostFee)}
                 </label>
               )}
               <button disabled={busy} onClick={() => void submit(stay)}>
-                Confirm {cash(stay.due + (lost ? rates[stay.kind].lost : 0))} received &amp; release
-                bay
+                Confirm {cash(stay.due + (lost ? stay.lostFee : 0))} received &amp; release bay
               </button>
             </div>
           )}

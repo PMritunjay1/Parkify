@@ -1,4 +1,5 @@
 -- Local example based on the old startup inventory. No staff credentials.
+INSERT INTO parkify.lots(name) VALUES ('Main Lot A'),('Overflow Lot B'),('Economy Lot C');
 INSERT INTO parkify.bays (code,lot,kind)
 SELECT prefix || n, lot,
   CASE WHEN n <= 40 THEN 'Motorcycle' WHEN n <= 70 THEN 'Compact' ELSE 'Large' END

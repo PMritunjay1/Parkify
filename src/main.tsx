@@ -7,7 +7,7 @@ import { Availability } from './Availability'
 import { Gate } from './Gate'
 import { Admin } from './Admin'
 import { api, message } from './client'
-import type { User, Kind, Lot } from '../shared/parking'
+import type { User, Kind, AvailabilityRow } from '../shared/parking'
 type Page = 'lots' | 'login' | 'gate' | 'admin' | 'contact'
 function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }) {
   const [busy, setBusy] = useState(false)
@@ -81,7 +81,7 @@ function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }
 function App() {
   const [page, go] = useState<Page>('lots')
   const [kind, choose] = useState<Kind>('Compact')
-  const [lots, setLots] = useState<Lot[]>([])
+  const [lots, setLots] = useState<AvailabilityRow[]>([])
   const [updated, setUpdated] = useState<Date | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -90,7 +90,7 @@ function App() {
   const refresh = useCallback(async () => {
     const attempt = ++sequence.current
     try {
-      const next = await api<Lot[]>('lots')
+      const next = await api<AvailabilityRow[]>('lots')
       if (attempt !== sequence.current) return
       setLots(next)
       setUpdated(new Date())

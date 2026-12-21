@@ -31,6 +31,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Reconcile active tickets before import'; END IF;
 END $$;
 
+INSERT INTO parkify.lots(name) SELECT name FROM public."ParkingLot" ON CONFLICT DO NOTHING;
 INSERT INTO parkify.bays(code,lot,kind)
 SELECT b.spot_number,l.name,b.spot_size FROM public."ParkingSpot" b
 JOIN public."ParkingLot" l USING(lot_id);
