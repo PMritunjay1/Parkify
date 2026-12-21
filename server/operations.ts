@@ -12,7 +12,7 @@ export async function records(pool: Pool, body: unknown) {
     })
     .parse(body)
   const { rows } = await pool.query(
-    `SELECT id,legacy_id,plate,bay,entered,exited,received FROM parkify.stays
+    `SELECT id,legacy_id,plate,bay,entered,exited,received,demo,EXISTS(SELECT FROM parkify.upi u WHERE u.stay=s.id AND u.payment IS NOT NULL) AS upi FROM parkify.stays s
  WHERE ($1='' OR position($1 in plate)>0 OR id::text=$2 OR legacy_id::text=$2 OR bay=$1)
  AND ($3='all' OR (exited IS NULL)=($3='active'))
  AND ($4='' OR (entered AT TIME ZONE 'Asia/Kolkata')::date=nullif($4,'')::date)
@@ -25,7 +25,7 @@ export async function activity(pool: Pool) {
   return (
     await pool.query(`SELECT a.action,a.created_at,s.bay FROM parkify.audit a
  LEFT JOIN parkify.stays s ON s.id::text=a.subject
- WHERE a.action IN ('enter','express','exit','lost-ticket','release-request')
+ WHERE a.action IN ('enter','express','demo-exit','exit','lost-ticket','release-request')
  ORDER BY a.created_at DESC LIMIT 10`)
   ).rows
 }

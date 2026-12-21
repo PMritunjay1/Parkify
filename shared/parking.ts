@@ -1,5 +1,5 @@
 import type { Tariff, Breakdown } from './billing'
-export const kinds = ['Compact', 'Motorcycle', 'Large'] as const
+export const kinds = ['Compact', 'Motorcycle', 'Auto', 'Large'] as const
 export type Kind = (typeof kinds)[number]
 export type User = {
   username: string
@@ -21,6 +21,8 @@ export type Stay = {
   lostFee: number
   rate: Tariff
   breakdown: Breakdown
+  demo: boolean
+  upi: boolean
   pricedAt: string
 }
 export type Message = { id: string; email: string; body: string; resolved: boolean }

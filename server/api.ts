@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { upi } from './upi'
 import { current, login, logout, requireAdmin, throttle } from './auth'
 import { records, activity, releaseRequest } from './operations'
 import { prepare, admit, settle, availability, lookup, changeBay } from './gate'
@@ -105,6 +106,7 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
     if (route === 'GET /api/activity' && user.role === 'admin') return respond(await activity(pool))
     if (user.role === 'records' || (user.role === 'manager' && route !== 'GET /api/report'))
       throw new Problem(403, 'Access restricted.')
+    if (route === 'POST /api/upi') return respond(await upi(pool, user, body))
     if (user.role === 'kiosk') {
       if (route === 'POST /api/lookup') z.strictObject({ query: z.uuid() }).parse(body)
       if (route === 'POST /api/exit')

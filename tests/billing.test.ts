@@ -3,6 +3,20 @@ import assert from 'node:assert/strict'
 import { calculate, minute, type Tariff } from '../shared/billing'
 const hour = 60 * minute
 const day = 24 * hour
+test('weekly cap skips daily reset and bills overstay without a new grace period', () => {
+  const rate = {
+    policy: 'weekly',
+    graceMinutes: 10,
+    weeklyCap: 70000,
+    first: 2500,
+    next: 1200,
+    lost: 25000,
+  } as const
+  assert.equal(calculate(rate, day + 1).parking, 31300)
+  assert.equal(calculate(rate, 7 * day).parking, 70000)
+  assert.equal(calculate(rate, 7 * day + 1).parking, 71200)
+  assert.equal(calculate(rate, 14 * day).parking, 140000)
+})
 const car = {
   policy: 'hourly_v2',
   first: 2500,

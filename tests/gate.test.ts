@@ -160,7 +160,7 @@ test('exact server price, one receipt under contention, lost ticket requires adm
   )
   const [stay] = await (await call('lookup', { query }, operator)).json()
   assert.equal(stay.due, 3700)
-  assert.equal(stay.rate.policy, 'hourly_v2')
+  assert.equal(stay.rate.policy, 'weekly')
   assert.equal(stay.breakdown.extraHours, 1)
   const pay = { id: stay.id, amount: 3700, key: uuid(), lost: false }
   assert.equal((await call('exit', { ...pay, amount: 0 }, operator)).status, 409)
@@ -187,18 +187,90 @@ test('exact server price, one receipt under contention, lost ticket requires adm
 })
 test('capped stay plus a single admin penalty is stable across retries', async () => {
   const query = 'DL01AB0003'
-  await db.pool.query("UPDATE parkify.stays SET entered=now()-interval '47 hours' WHERE plate=$1", [
-    query,
-  ])
+  await db.pool.query(
+    "UPDATE parkify.stays SET entered=now()-interval '120 hours' WHERE plate=$1",
+    [query],
+  )
   const [stay] = await (await call('lookup', { query }, admin)).json()
-  assert.equal(stay.due, 20000)
+  assert.equal(stay.due, 70000)
   assert.ok(stay.breakdown.discount > 0)
-  const pay = { id: stay.id, key: uuid(), lost: true, amount: 45000 }
+  const pay = { id: stay.id, key: uuid(), lost: true, amount: 95000 }
   const receipt = await (await call('exit', pay, admin)).json()
-  assert.equal(receipt.received, 45000)
+  assert.equal(receipt.received, 95000)
   assert.equal(receipt.penalty, 25000)
-  assert.equal(receipt.breakdown.parking, 20000)
+  assert.equal(receipt.breakdown.parking, 70000)
   assert.deepEqual(await (await call('exit', pay, admin)).json(), receipt)
+})
+test('three-wheeler ticket, simulated UPI and one settled receipt with no revenue', async () => {
+  const car = await (
+    await call('entry', { plate: 'DL01AB7623', kind: 'Auto', key: uuid() }, operator)
+  ).json()
+  assert.equal(car.rate.first, 1500)
+  await db.pool.query("UPDATE parkify.stays SET entered=now()-interval '45 minutes' WHERE id=$1", [
+    car.id,
+  ])
+  const body = { id: car.id, amount: 1500, check: false }
+  assert.equal((await (await call('upi', body, operator)).json()).demo, true)
+  const simulate = { ...body, simulate: true }
+  assert.equal((await call('upi', simulate, await signIn('kiosk'))).status, 403)
+  const receipt = (await (await call('upi', simulate, operator)).json()).receipt
+  assert.equal(receipt.demo, true)
+  assert.equal(receipt.received, 0)
+  assert.equal((await call('upi', simulate, operator)).status, 409)
+})
+test('Razorpay requires capture on the bound QR and prevents double collection', async () => {
+  const original = global.fetch
+  const env = process.env
+  process.env = { ...env, RAZORPAY_KEY_ID: 'rzp_live_mock', RAZORPAY_KEY_SECRET: 'test' }
+  try {
+    const stay = await (
+      await call('entry', { plate: 'DL01AB7689', kind: 'Auto', key: uuid() }, operator)
+    ).json()
+    await db.pool.query(
+      "UPDATE parkify.stays SET entered=now()-interval '45 minutes' WHERE id=$1",
+      [stay.id],
+    )
+    let amount = 1499
+    global.fetch = async (url) =>
+      String(url).endsWith('qr_codes')
+        ? Response.json({
+            id: 'qr_Test',
+            status: 'active',
+            payment_amount: 1500,
+            image_url: 'https://rzp.io/i/test',
+          })
+        : Response.json({
+            items: [
+              {
+                id: 'pay_mock',
+                status: 'captured',
+                captured: true,
+                amount,
+                amount_refunded: 0,
+                method: 'upi',
+                currency: 'INR',
+              },
+            ],
+          })
+    const body = { id: stay.id, amount: 1500, check: false }
+    assert.equal((await call('upi', { ...body, simulate: true }, operator)).status, 403)
+    assert.ok((await (await call('upi', body, operator)).json()).image)
+    assert.equal(
+      (await call('exit', { id: stay.id, key: uuid(), amount: 1500, lost: false }, operator))
+        .status,
+      409,
+    )
+    body.check = true
+    assert.equal((await (await call('upi', body, operator)).json()).receipt, undefined)
+    amount = 1500
+    const paid = (await (await call('upi', body, operator)).json()).receipt
+    assert.equal(paid.upi, true)
+    assert.equal(paid.received, 1500)
+    assert.equal((await call('upi', body, operator)).status, 409)
+  } finally {
+    global.fetch = original
+    process.env = env
+  }
 })
 test('reapplying migrations preserves data and new tariffs only affect future entries', async () => {
   await migrate(db.pool)

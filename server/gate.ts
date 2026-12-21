@@ -21,7 +21,7 @@ const exit = z.strictObject({
 })
 const duplicate = () => new Problem(409, 'Request key already used for another operation.')
 const tariffFields = `json_build_object('policy',t.policy,'first',t.first_paise,'next',t.next_paise,'lost',t.lost_paise,
- 'graceMinutes',t.grace_minutes,'dailyCap',t.daily_cap_paise)`
+ 'graceMinutes',t.grace_minutes,'dailyCap',t.daily_cap_paise,'weeklyCap',t.weekly_cap_paise)`
 export async function availability(db: Pool | PoolClient) {
   const result =
     await db.query<AvailabilityRow>(`WITH capacity AS (SELECT lot,kind,count(*) FILTER (WHERE NOT closed)::int total,
@@ -32,7 +32,8 @@ export async function availability(db: Pool | PoolClient) {
  FROM capacity c JOIN LATERAL (SELECT * FROM parkify.tariffs WHERE kind=c.kind AND starts_at<=now() ORDER BY starts_at DESC LIMIT 1) t ON true ORDER BY c.lot,c.kind`)
   return result.rows
 }
-const selectStay = `SELECT s.id,plate,bay,lot,t.kind,entered,exited,received,penalty,
+const selectStay = `SELECT s.id,plate,bay,lot,t.kind,entered,exited,received,penalty,demo,
+ EXISTS(SELECT FROM parkify.upi WHERE stay=s.id AND payment IS NOT NULL) AS upi,
  ${tariffFields} AS rate,
  coalesce(exited,statement_timestamp())::text AS "pricedAt",
  extract(epoch FROM (coalesce(exited,statement_timestamp())-entered))*1000000 AS micros
@@ -46,7 +47,7 @@ function price({
   const breakdown = calculate(row.rate, elapsed)
   return { ...row, breakdown, lostFee: row.rate.lost, due: row.received ?? breakdown.parking }
 }
-async function ticket(db: PoolClient, id: string) {
+export async function ticket(db: PoolClient, id: string) {
   const {
     rows: [row],
   } = await db.query(selectStay + ' WHERE s.id=$1', [id])
@@ -144,6 +145,11 @@ export async function settle(pool: Pool, user: Actor, body: unknown) {
         throw duplicate()
       return ticket(db, data.id)
     }
+    const pending = await db.query('SELECT 1 FROM parkify.upi WHERE stay=$1 AND NOT cancelled', [
+      data.id,
+    ])
+    if (pending.rowCount)
+      throw new Problem(409, 'UPI already requested. Check UPI status before taking cash.')
     const stay = await ticket(db, data.id)
     const penalty = data.lost ? stay.lostFee : 0
     if (stay.due + penalty !== data.amount)

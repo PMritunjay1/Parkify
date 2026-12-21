@@ -12,7 +12,7 @@ if (password) {
 await db.pool.query(`INSERT INTO parkify.stays(plate,bay,admitted_by,entry_key,entered)
  SELECT 'DL01ZZ'||lpad(row_number() OVER (ORDER BY code)::text,4,'0'),code,
  (SELECT id FROM parkify.staff WHERE username='operator'),gen_random_uuid(),now()-interval '80 minutes'
- FROM parkify.bays WHERE substring(code FROM 2)::int%10 < CASE left(code,1) WHEN 'A' THEN 5 WHEN 'B' THEN 2 ELSE 7 END`)
+ FROM parkify.bays WHERE kind<>'Auto' AND substring(code FROM 2)::int%10 < CASE left(code,1) WHEN 'A' THEN 5 WHEN 'B' THEN 2 ELSE 7 END`)
 const server = await createServer({
   server: {
     host: '127.0.0.1',
