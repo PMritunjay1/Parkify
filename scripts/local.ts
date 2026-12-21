@@ -33,7 +33,7 @@ export async function localDatabase(port: number) {
     await pool.query(await readFile('db/sample-inventory.sql', 'utf8'))
     const pass = randomBytes(15).toString('hex')
     await pool.query(
-      "INSERT INTO parkify.staff(username,role,password_hash) VALUES ('admin','admin',$1),('operator','operator',$1)",
+      "INSERT INTO parkify.staff(username,role,password_hash) VALUES ('admin','admin',$1),('operator','operator',$1),('manager','manager',$1),('records','records',$1),('kiosk','kiosk',$1)",
       [await hashPassword(pass)],
     )
     await pool.query("CREATE ROLE parkify_api LOGIN PASSWORD '" + password + "'")

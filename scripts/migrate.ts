@@ -1,7 +1,13 @@
 import type { Pool } from 'pg'
 import { readFile } from 'node:fs/promises'
 import { transaction } from '../server/db'
-const versions = ['001_core', '002_inventory_pricing', '003_billing', '004_campus_rates']
+const versions = [
+  '001_core',
+  '002_inventory_pricing',
+  '003_billing',
+  '004_campus_rates',
+  '005_express',
+]
 export async function migrate(pool: Pool) {
   await transaction(pool, async (db) => {
     await db.query('SELECT pg_advisory_xact_lock(4182,-1)')

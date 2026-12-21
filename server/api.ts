@@ -1,7 +1,8 @@
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { current, login, logout, requireAdmin, throttle } from './auth'
-import { admit, settle, availability, lookup, changeBay } from './gate'
+import { records, activity, releaseRequest } from './operations'
+import { prepare, admit, settle, availability, lookup, changeBay } from './gate'
 import { Problem, transaction, audit } from './db'
 
 export async function handle(req: Request, ip: string, pool: Pool, origin: string) {
@@ -52,6 +53,10 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
       }
     } else if (req.method !== 'GET') throw new Problem(405, 'Unsupported method.')
     if (route === 'GET /api/lots') return respond(await availability(pool))
+    if (route === 'POST /api/prepare') {
+      await throttle(pool, 'prepare:' + ip, 12)
+      return respond(await prepare(pool, body), 201)
+    }
     if (route === 'POST /api/login') {
       await throttle(pool, 'login:' + ip, 12)
       const data = z
@@ -84,15 +89,31 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
       ])
       return respond({ ok: true }, 201)
     }
-    const user = await current(pool, token, route !== 'GET /api/session')
+    const user = await current(
+      pool,
+      token,
+      !['GET /api/session', 'GET /api/activity', 'GET /api/bays'].includes(route),
+    )
     if (route === 'GET /api/session')
       return respond(user ? { role: user.role, username: user.username } : null)
     if (!user) throw new Problem(401, 'Please sign in to continue.')
     await throttle(pool, 'staff:' + user.id, 90)
+    if (route === 'POST /api/records' && ['admin', 'records'].includes(user.role))
+      return respond(await records(pool, body))
+    if (route === 'POST /api/release' && user.role === 'admin')
+      return respond(await releaseRequest(pool, user, body))
+    if (route === 'GET /api/activity' && user.role === 'admin') return respond(await activity(pool))
+    if (user.role === 'records' || (user.role === 'manager' && route !== 'GET /api/report'))
+      throw new Problem(403, 'Access restricted.')
+    if (user.role === 'kiosk') {
+      if (route === 'POST /api/lookup') z.strictObject({ query: z.uuid() }).parse(body)
+      if (route === 'POST /api/exit')
+        z.object({ amount: z.literal(0), lost: z.literal(false) }).parse(body)
+    }
     if (route === 'POST /api/entry') return respond(await admit(pool, user, body), 201)
     if (route === 'POST /api/lookup') return respond(await lookup(pool, body))
     if (route === 'POST /api/exit') return respond(await settle(pool, user, body))
-    requireAdmin(user)
+    if (route !== 'GET /api/report' || user.role !== 'manager') requireAdmin(user)
     if (route === 'GET /api/bays')
       return respond(
         (
@@ -111,6 +132,7 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
  SELECT to_char(d,'YYYY-MM-DD') AS day,
  (SELECT count(*)::int FROM parkify.stays WHERE entered>=start_at AND entered<end_at) entries,
  (SELECT count(*)::int FROM parkify.stays WHERE exited>=start_at AND exited<end_at) exits,
+ (SELECT count(*)::int FROM parkify.stays WHERE entered<least(end_at,now()) AND (exited IS NULL OR exited>=least(end_at,now()))) occupied,
  (SELECT coalesce(sum(received),0)::float8 FROM parkify.stays WHERE exited>=start_at AND exited<end_at) cash
  FROM bounds ORDER BY d DESC`)
         ).rows,

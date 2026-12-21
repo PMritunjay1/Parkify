@@ -245,6 +245,40 @@ test('session polling does not write a new row version', async () => {
   assert.equal((await (await call('session', undefined, operator)).json()).username, 'operator')
   assert.equal(await version(), prior)
 })
+test('express scanning is idempotent and isolated by role', async () => {
+  assert.equal((await call('activity', undefined, admin)).status, 200)
+  const kiosk = await signIn('kiosk'),
+    manager = await signIn('manager'),
+    records = await signIn('records')
+  const plate = 'KA01AB4444'
+  const before = await (await call('lots')).json()
+  const { id: pass } = await (await call('prepare', { plate, kind: 'Compact' })).json()
+  assert.deepEqual(await (await call('lots')).json(), before)
+  assert.equal((await call('entry', { pass }, manager)).status, 403)
+  const [a, b] = await Promise.all(
+    [1, 2].map(async () => (await call('entry', { pass }, kiosk)).json()),
+  )
+  assert.ok(a.id)
+  assert.equal(a.id, b.id)
+  assert.equal((await call('lookup', { query: plate }, kiosk)).status, 400)
+  assert.equal(
+    (await call('exit', { id: a.id, amount: 100, lost: false, key: uuid() }, kiosk)).status,
+    400,
+  )
+  assert.equal(
+    (await call('exit', { id: a.id, amount: 0, lost: false, key: uuid() }, kiosk)).status,
+    200,
+  )
+  assert.equal((await call('entry', { pass }, kiosk)).status, 409)
+  assert.equal((await call('report', undefined, manager)).status, 200)
+  const filter = { term: plate, day: '', state: 'paid', offset: 0 }
+  assert.equal((await call('records', filter, manager)).status, 403)
+  assert.equal((await (await call('records', filter, records)).json()).items[0].id, a.id)
+  assert.equal((await call('release', { id: a.id }, records)).status, 403)
+  assert.equal((await (await call('release', { id: a.id }, admin)).json()).simulated, true)
+  await db.pool.query("UPDATE parkify.passes SET expires=now()-interval '1 minute'")
+  assert.equal((await call('entry', { pass }, operator)).status, 410)
+})
 test('logout, role changes, idle timeout and absolute timeout take effect server-side', async () => {
   const extra = await signIn('admin')
   await call('logout', {}, extra)

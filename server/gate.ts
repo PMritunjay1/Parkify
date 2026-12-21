@@ -53,9 +53,32 @@ async function ticket(db: PoolClient, id: string) {
   if (!row) throw new Problem(404, 'Ticket not found.')
   return price(row)
 }
+export async function prepare(pool: Pool, body: unknown) {
+  const data = entry.omit({ key: true }).parse(body)
+  await pool.query('DELETE FROM parkify.passes WHERE expires<=now()')
+  return (
+    await pool.query('INSERT INTO parkify.passes(plate,kind) VALUES($1,$2) RETURNING id,expires', [
+      data.plate,
+      data.kind,
+    ])
+  ).rows[0]
+}
 export async function admit(pool: Pool, user: Actor, body: unknown) {
-  const data = entry.parse(body)
   return transaction(pool, async (db) => {
+    const scan = z.strictObject({ pass: z.uuid() }).safeParse(body)
+    let data: z.infer<typeof entry>
+    if (scan.success) {
+      const pass = await db.query(
+        'SELECT plate,kind,id AS key FROM parkify.passes WHERE id=$1 AND expires>clock_timestamp()',
+        [scan.data.pass],
+      )
+      if (!pass.rowCount)
+        throw new Problem(
+          410,
+          'Pass expired or invalid. Prepare a new one or type the registration.',
+        )
+      data = entry.parse(pass.rows[0])
+    } else data = entry.parse(body)
     // Serialize decisions within one vehicle class. A separate SQL statement
     // after the lock sees the previous commit under READ COMMITTED.
     await db.query('SELECT pg_advisory_xact_lock(4182,$1::integer)', [kinds.indexOf(data.kind)])
@@ -72,6 +95,8 @@ export async function admit(pool: Pool, user: Actor, body: unknown) {
         existing.kind !== data.kind
       )
         throw duplicate()
+      if (scan.success && existing.exited)
+        throw new Problem(409, 'Pass already used. Prepare a new pass.')
       return existing
     }
     const active = await db.query('SELECT 1 FROM parkify.stays WHERE plate=$1 AND exited IS NULL', [
@@ -94,7 +119,7 @@ export async function admit(pool: Pool, user: Actor, body: unknown) {
       [data.plate, bay.code, user.id, data.key],
     )
     const id = result.rows[0].id
-    await audit(db, user.id, 'enter', id)
+    await audit(db, user.id, scan.success ? 'express' : 'enter', id)
     return ticket(db, id)
   })
 }

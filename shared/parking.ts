@@ -1,7 +1,10 @@
 import type { Tariff, Breakdown } from './billing'
 export const kinds = ['Compact', 'Motorcycle', 'Large'] as const
 export type Kind = (typeof kinds)[number]
-export type User = { username: string; role: 'admin' | 'operator' }
+export type User = {
+  username: string
+  role: 'admin' | 'operator' | 'manager' | 'records' | 'kiosk'
+}
 export type Lot = { lot: string; kind: Kind; free: number; total: number }
 export type Bay = { code: string; lot: string; kind: Kind; closed: boolean; busy: boolean }
 export type Stay = {
@@ -21,7 +24,13 @@ export type Stay = {
   pricedAt: string
 }
 export type Message = { id: string; email: string; body: string; resolved: boolean }
-export type Report = { day: string; entries: number; exits: number; cash: number }[]
+export type Report = {
+  day: string
+  entries: number
+  exits: number
+  cash: number
+  occupied: number
+}[]
 export type AvailabilityRow = Lot & { rate: Tariff }
 export function projected(lot: Lot) {
   return (lot.total - lot.free + 1) / lot.total

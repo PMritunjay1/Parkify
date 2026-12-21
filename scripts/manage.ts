@@ -18,7 +18,7 @@ try {
       .regex(/^[a-z0-9._-]{3,48}$/)
       .parse(name)
     if (username === 'legacy-import') throw new Error('Reserved migration identity')
-    const permission = z.enum(['operator', 'admin']).parse(role)
+    const permission = z.enum(['operator', 'admin', 'records', 'manager', 'kiosk']).parse(role)
     const password = process.env.STAFF_PASSWORD
     if (!password || password.length < 15 || password.length > 128)
       throw new Error('Set STAFF_PASSWORD to 15–128 characters')
