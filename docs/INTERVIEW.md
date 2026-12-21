@@ -22,7 +22,7 @@ Run `npm run evaluate`. Each seed creates six hours of minute-level demand at th
 
 Both policies admit whenever aggregate compatible space exists. Rejections were identical, as expected. The measurements support a narrower claim about balance in these synthetic scenarios. They cannot establish lower walking time, lower emissions or improvements on a real campus.
 
-Run `npm run benchmark`. Six async lanes share a three-connection pool. In one local Windows run, 90 admissions yielded 90 distinct plates and 90 distinct bays. Transaction p95 was about 196 ms, including pool wait. The run excludes browser, HTTP, cold starts and WAN latency. Repeat with staging traffic and report the environment and variance before making a throughput claim.
+Run `npm run benchmark`. Six async lanes share a three-connection pool. In one local Windows run, 90 admissions yielded 90 distinct plates and 90 distinct bays. Transaction p95 was about 196 ms, including pool wait. A later run with the tariff migration measured about 104 ms on the same machine. Run-to-run variation and other host workloads prevent attributing the difference to the schema. The run excludes browser, HTTP, cold starts and WAN latency. Repeat with staging traffic and report the environment and variance before making a throughput claim.
 
 ## How do two gates avoid double booking?
 

@@ -10,11 +10,15 @@ Verify the actual Netlify project, Render services and Supabase database by auth
 
 Use an isolated staging project first. Use a schema owner credential only in an authorized maintenance environment. Set DATABASE_URL to a plain PostgreSQL URI with URL-encoded credentials and no query parameters. Use a direct or session connection for deployment. Remote TLS certificates must validate. Supply DB_CA as a PEM if required by the provider.
 
-1. Run `npm ci` and `npm run manage -- migrate` once. The transaction creates the private parkify schema. Do not expose the schema in the Supabase Data API. Verify that public roles cannot read its tables.
-2. Create a dedicated login named parkify_api with a strong generated password, no role inheritance, no superuser, object ownership, create privileges or RLS bypass. Apply db/runtime.sql as schema owner in a transaction. Verify the login has no access to old public tables through PUBLIC or inherited grants. Use an isolated project if permissions overlap. Set database-side statement and idle transaction timeouts for the runtime role and test them with the pooler.
-3. For a clean site, populate parkify.bays with verified unique codes, lot names and one of Motorcycle, Compact or Large. Use db/sample-inventory.sql only for offline examples. For the legacy installation, follow the import section instead.
+1. Run `npm ci` and `npm run manage -- migrate` before the first release and after adding migrations. The version ledger skips applied migrations. The transaction creates the private parkify schema. Do not expose the schema in the Supabase Data API. Verify that public roles cannot read its tables.
+2. Create a dedicated login named parkify_api with a strong generated password, no role inheritance, no superuser, object ownership, create privileges or RLS bypass. Apply db/runtime.sql after migrations as schema owner in a transaction. Verify the login has no access to old public tables through PUBLIC or inherited grants. Use an isolated project if permissions overlap. Set database-side statement and idle transaction timeouts for the runtime role and test them with the pooler.
+3. For a clean site, register unique lot names in parkify.lots first. Populate parkify.bays with verified unique codes, lot names and one of Motorcycle, Compact or Large. Use db/sample-inventory.sql only for offline examples. For the legacy installation, follow the import section instead.
 4. Set STAFF_PASSWORD securely for one command and run `npm run manage -- staff <username> admin` or `npm run manage -- staff <username> operator`. Replace the placeholder with a lowercase account name. Use a unique 15–128 character password per person, then remove STAFF_PASSWORD from the environment. Repeating the command rotates credentials, changes role, re-enables the user and revokes all their sessions. The reserved migration identity must stay disabled. For offboarding, set staff.enabled to false and revoke that staff member's sessions in the same transaction.
 5. Schedule `npm run manage -- cleanup` hourly in a trusted maintenance job. Expired sessions fail validation independently of cleanup. Approve retention windows for registrations, messages, financial records, backups and audit events before collecting personal data.
+
+## Pricing changes
+
+For a new hourly price, the owner inserts a tariff with the exact vehicle class, an explicit UTC effective time, and first, subsequent and lost-ticket amounts in paise. Existing records retain their tariff IDs. Check the new row in staging and confirm an earlier ticket still shows the previous quote. Corrections require a new effective row. Do not grant pricing writes to the web login.
 
 ## Rehearse the migration
 

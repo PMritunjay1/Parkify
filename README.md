@@ -17,6 +17,8 @@ Open http://127.0.0.1:5173 and use **Staff login**. The local usernames are **op
 
 ## Architecture
 
+[View the architecture and database diagram](docs/ARCHITECTURE.md) · [Download the offline walkthrough](docs/architecture.html) · [Free-tier deployment plan](docs/PLAN.md)
+
 ```text
 Browser  →  Netlify CDN  →  dist/ React application
          →  /api/*       →  Netlify Function  →  Supabase transaction pooler

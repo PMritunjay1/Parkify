@@ -1,5 +1,26 @@
 # Parkify | Architecture review and delivery plan
 
+## Target architecture and delivery status
+
+See [system boundaries, the ER diagram and admission sequence](ARCHITECTURE.md). Open [the interactive architecture walkthrough](architecture.html) from the checkout for an offline interview demo. All five flows use the same backend.
+
+| Phase            | Result                                                                                   | Acceptance evidence                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Consolidation    | One repository, React, TypeScript and a same-origin function                             | Production build and GitHub Actions                                     |
+| Persistence      | Versioned migrations, normalized lots, bays, tariff history, stays, identity and support | Repeatable migrations, foreign-key checks and import rollback tests     |
+| Gate correctness | Transactional class locks, uniqueness, retry keys, price pinning and immutable receipts  | PostgreSQL contention tests and six-lane benchmark                      |
+| Experience       | Driver, operator and administrator workflows                                             | Browser checks at desktop and mobile sizes                              |
+| Deployment       | Existing Netlify project and Supabase Free                                               | Requires live account checks, backup, smoke test and credential handoff |
+
+### Zero-cost operating envelope
+
+The intended pilot has up to five people. Keep both provider accounts on their Free plans, use the existing project and avoid paid upgrades, extra compute, dedicated IPs, paid WAF products and hosted database branches. Use disposable local PostgreSQL for staging if there is no spare free project.
+
+- [Netlify pricing](https://www.netlify.com/pricing/) lists a 300-credit monthly cap for the current Free plan. Check legacy account limits separately. When a budget runs out, availability can stop. Use [code-based rate limiting](https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/) and combine deployment changes to conserve production deploy credits.
+- [Supabase Free](https://supabase.com/pricing) includes 500 MB per database and up to two active projects. Inactivity for a week can pause a project. Automatic backups and database branching are excluded. Take access-controlled local backups and practice restoring them. Verify the project is awake before interviews. Do not generate artificial keep-alive traffic.
+- [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) covers standard hosted runners for public repositories. This workflow uses a standard Linux runner. Development, simulations and local database checks run without a cloud service.
+- Five continuously visible availability tabs poll about 600 times per hour plus page loads. Five staff sessions add up to 300 checks per hour. The browser suspends periodic refresh while hidden. Monitor actual usage and restrict long-running demos. These are request counts, not capacity guarantees.
+
 ## Evidence before replacement
 
 Reviewed PMritunjay1/Parkify at e690648 and PMritunjay1/Parking-system at ead3ee9. The former serves six HTML pages, per-page scripts, multiple stylesheets and static assets. The latter contains another version of the UI and a FastAPI application in main.py with SQLAlchemy, JWT, bcrypt and startup seeding. The workspace outside this checkout is a third copy. Only the frontend repo hardcodes the target we verified in its current scripts, parking-system-fl5j.onrender.com. The second Render URL needs an owner check before retirement. The Supabase project URL alone cannot establish which database either service uses.
