@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from 'react'
+import type { VehicleSuggestion } from './VehicleVision'
 import { Camera as CameraIcon } from 'lucide-react'
 
 function frame(video: HTMLVideoElement, plate: boolean) {
@@ -46,14 +47,26 @@ async function readPlate(canvas: HTMLCanvasElement) {
   }
 }
 
-export function Camera({ plate, onRead }: { plate: boolean; onRead: (value: string) => void }) {
+export function Camera({
+  plate,
+  onRead,
+  autoOpen = false,
+  onVehicle,
+}: {
+  plate: boolean
+  onRead: (value: string) => void
+  autoOpen?: boolean
+  onVehicle?: (suggestion: VehicleSuggestion | undefined) => void
+}) {
   const video = useRef<HTMLVideoElement>(null)
-  const [open, toggle] = useState(false)
+  const [open, toggle] = useState(autoOpen)
   const [busy, setBusy] = useState(false)
+  const [visionNote, setVisionNote] = useState('')
   const [error, fail] = useState('')
   const callback = useRef(onRead)
   callback.current = onRead
   const generation = useRef(0)
+  const vehicleAttempted = useRef(false)
   useEffect(() => {
     if (!open) return
     const current = ++generation.current
@@ -104,13 +117,58 @@ export function Camera({ plate, onRead }: { plate: boolean; onRead: (value: stri
       stream?.getTracks().forEach((t) => t.stop())
     }
   }, [open, plate])
+  async function inferVehicle(v: HTMLVideoElement) {
+    const canvas = document.createElement('canvas')
+    canvas.width = v.videoWidth
+    canvas.height = v.videoHeight
+    canvas.getContext('2d')!.drawImage(v, 0, 0)
+    const { classifyVehicle } = await import('./VehicleVision')
+    return classifyVehicle(canvas)
+  }
+  async function detectVehicle() {
+    const v = video.current
+    if (!v?.videoWidth || busy) return
+    const current = generation.current
+    setBusy(true)
+    setVisionNote('Classifying vehicle…')
+    try {
+      const result = await inferVehicle(v)
+      if (current !== generation.current) return
+      vehicleAttempted.current = true
+      onVehicle?.(result)
+      setVisionNote(
+        result
+          ? 'Vehicle detected. Check the suggested type, then align the plate.'
+          : 'Type uncertain. Select it manually, then align the plate.',
+      )
+    } catch {
+      if (current === generation.current)
+        setVisionNote('Vehicle recognition unavailable. Select the type manually.')
+    } finally {
+      setBusy(false)
+    }
+  }
   async function capture() {
     const v = video.current
     if (!v?.videoWidth) return
     const current = generation.current
     setBusy(true)
     try {
-      const number = await readPlate(frame(v, true).canvas)
+      const plateImage = frame(v, true).canvas
+      // If the operator skips the full-vehicle step, also try classification from this frame.
+      const detect = vehicleAttempted.current
+        ? Promise.resolve()
+        : inferVehicle(v)
+            .then((result) => {
+              if (current === generation.current) {
+                vehicleAttempted.current = true
+                onVehicle?.(result)
+              }
+            })
+            .catch(() => {
+              if (current === generation.current) onVehicle?.(undefined)
+            })
+      const [number] = await Promise.all([readPlate(plateImage), detect])
       if (generation.current !== current) return
       if (number.length < 7 || number.length > 12) {
         fail('Plate unclear. Centre the plate or type it below.')
@@ -139,9 +197,21 @@ export function Camera({ plate, onRead }: { plate: boolean; onRead: (value: stri
               : 'Centre the printed ticket QR. It scans automatically.'}
           </p>
           {plate && (
-            <button type="button" disabled={busy} onClick={() => void capture()}>
-              {busy ? 'Reading plate…' : 'Capture plate'}
-            </button>
+            <>
+              <p>
+                First show the complete vehicle in the preview and detect its type. Then centre its
+                registration in the guide.
+              </p>
+              <div className="cameraControls">
+                <button type="button" disabled={busy} onClick={() => void detectVehicle()}>
+                  Detect vehicle type
+                </button>
+                <button type="button" disabled={busy} onClick={() => void capture()}>
+                  {busy ? 'Processing…' : 'Capture plate'}
+                </button>
+              </div>
+              {visionNote && <p role="status">{visionNote}</p>}
+            </>
           )}
         </>
       )}

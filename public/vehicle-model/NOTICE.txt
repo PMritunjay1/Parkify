@@ -1,0 +1,5 @@
+MobileNet V1 0.50 224 pretrained ImageNet model
+Source: https://storage.googleapis.com/tfjs-models/tfjs/mobilenet_v1_0.50_224/model.json
+The original weight shards are concatenated in manifest order into weights.bin. Model topology and parameters are preserved.
+TensorFlow.js models and package source: https://github.com/tensorflow/tfjs-models/tree/master/mobilenet
+See the TensorFlow model distribution and Apache-2.0 license at https://github.com/tensorflow/tfjs-models/blob/master/LICENSE.
