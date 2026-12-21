@@ -113,7 +113,16 @@ erDiagram
     int received
     int penalty
   }
+  APPLICATIONS {
+    uuid id PK
+    text email UK
+    text proof UK
+    boolean verified
+    text role
+  }
   STAFF {
+    text email UK
+    int manager_seat UK
     uuid id PK
     text username UK
     text password_hash
@@ -121,6 +130,7 @@ erDiagram
     boolean enabled
   }
   SESSIONS {
+    boolean remembered
     text digest PK
     uuid staff_id FK
     timestamptz created_at
@@ -151,7 +161,7 @@ erDiagram
   }
 ```
 
-- Nine application tables plus an owner-only migration ledger. Messages can be anonymous to the account system. Quota keys use digests. Audit subjects may be a staff, ticket, bay or message reference, so only the actor has a foreign key.
+- The application uses a private schema and an owner-only migration ledger. See [staff verification and approvals](STAFF.md). Messages can be anonymous to the account system. Quota keys use digests. Audit subjects may be a staff, ticket, bay or message reference, so only the actor has a foreign key.
 - One stay holds zero or one cash receipt. A database check keeps the settlement fields together. The app records integer paise. Partial unique indexes enforce one open stay per plate and per bay. Closed receipts are immutable through normal updates. Online settlement would require a separate ledger of attempts, events and reversals.
 - One row per tariff version, unique on vehicle class and start time. Admission selects the latest eligible version at the entry timestamp and pins it to the stay. Policy changes insert a new row. The estimator and settlement share [one calculation](../shared/billing.ts). Each version records its rounding policy, grace window and cap. Settlement uses the same PostgreSQL timestamp for pricing and exit, so an hour boundary cannot fall between those steps.
 - A plate is an observation on the stay. We store no separate driver profile, owner address or location history. Registration formats are limited to the supported conventional and BH patterns. The app cannot validate legal vehicle ownership.

@@ -4,6 +4,8 @@ A campus parking system that coordinates concurrent gates and explains how it ch
 
 ![Parkify availability screen with synthetic campus activity](docs/dashboard.png)
 
+[Staff signup, permissions, live map and reports](docs/STAFF.md)
+
 ## Try it locally
 
 Use Node 24, npm and a non-root account on a supported Windows, macOS or Linux machine. The local environment starts a disposable PostgreSQL 17 cluster bound to loopback. It uses sample bays, simulated activity and a random password printed in the terminal. It ignores production database credentials.
