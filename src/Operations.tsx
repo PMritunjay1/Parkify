@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import type { Kind, Report, Stay, Bay } from '../shared/parking'
 import { api, message, time, cash } from './client'
-import { VehiclePicker } from './Availability'
+import { VehiclePicker, labels } from './Availability'
 
 export function Express() {
   const [kind, choose] = useState<Kind>('Compact')
@@ -85,7 +85,7 @@ export function Express() {
 type History = {
   items: (Pick<
     Stay,
-    'id' | 'plate' | 'bay' | 'entered' | 'exited' | 'received' | 'demo' | 'upi'
+    'id' | 'plate' | 'bay' | 'entered' | 'exited' | 'received' | 'demo' | 'upi' | 'lot' | 'kind'
   > & {
     legacy_id: number | null
   })[]
@@ -94,14 +94,28 @@ type History = {
 export function Records({ admin }: { admin: boolean }) {
   const [data, set] = useState<History>()
   const [note, notify] = useState('')
-  const [filters, change] = useState({ term: '', day: '', state: 'all', sort: 'recent' })
+  const [filters, change] = useState({
+    term: '',
+    day: '',
+    state: 'all',
+    sort: 'recent',
+    lot: '',
+    kind: '',
+  })
   const [offset, move] = useState(0)
+  const [pageSize, resize] = useState(25)
+  const [lots, setLots] = useState<string[]>([])
+  useEffect(() => {
+    api<{ lot: string }[]>('lots')
+      .then((rows) => setLots([...new Set(rows.map((r) => r.lot))]))
+      .catch((e) => notify(message(e)))
+  }, [])
   const [busy, wait] = useState(false)
   async function search(start: number) {
     wait(true)
     notify('')
     try {
-      set(await api('records', { ...filters, offset: start }))
+      set(await api('records', { ...filters, offset: start, pageSize }))
       move(start)
     } catch (e) {
       notify(message(e))
@@ -140,6 +154,42 @@ export function Records({ admin }: { admin: boolean }) {
             </select>
           </label>
         </div>
+        <div className="reportControls">
+          <label>
+            Parking lot
+            <select value={filters.lot} onChange={(e) => update('lot', e.target.value)}>
+              <option value="">All lots</option>
+              {lots.map((l) => (
+                <option key={l}>{l}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Vehicle type
+            <select value={filters.kind} onChange={(e) => update('kind', e.target.value)}>
+              <option value="">All types</option>
+              {Object.entries(labels).map(([k, v]) => (
+                <option value={k} key={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Results per page
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                resize(Number(e.target.value))
+                set(undefined)
+              }}
+            >
+              {[10, 25, 50].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+        </div>
         <label>
           Order records
           <select disabled={busy} onChange={(e) => update('sort', e.target.value)}>
@@ -168,12 +218,18 @@ export function Records({ admin }: { admin: boolean }) {
                   : 'Free exit'}
           </div>
           <p>
+            {row.lot} · {labels[row.kind]}
+          </p>
+          <p>
             {time(row.entered)} {row.exited && ' → ' + time(row.exited)}
           </p>
           <code>
             {row.id}
             {row.legacy_id && ' · Old ticket ' + row.legacy_id}
           </code>
+          {admin && !row.exited && (
+            <a href={'/exit?ticket=' + encodeURIComponent(row.id)}>Inspect / assisted checkout</a>
+          )}
           {admin && row.exited && Date.now() - Date.parse(row.exited) < 300000 && (
             <button
               onClick={async () => {
@@ -192,10 +248,10 @@ export function Records({ admin }: { admin: boolean }) {
       ))}
       {data && (
         <div className="between">
-          <button disabled={busy || offset === 0} onClick={() => void search(offset - 25)}>
+          <button disabled={busy || offset === 0} onClick={() => void search(offset - pageSize)}>
             Previous
           </button>
-          <button disabled={busy || !data.more} onClick={() => void search(offset + 25)}>
+          <button disabled={busy || !data.more} onClick={() => void search(offset + pageSize)}>
             Next
           </button>
         </div>

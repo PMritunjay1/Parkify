@@ -6,6 +6,7 @@ import { type Stay, type Kind, type AvailabilityRow } from '../shared/parking'
 import { VehiclePicker, labels } from './Availability'
 import { cash, api, message, time } from './client'
 import { Camera } from './Camera'
+import { RequestHelp } from './Help'
 import { Checkout } from './Checkout'
 
 function Ticket({ stay, entry }: { stay: Stay; entry: boolean }) {
@@ -86,7 +87,9 @@ export function Gate({
   const entry = mode === 'entry'
   const [kind, choose] = useState<Kind>('Compact')
   const scanner = useRef<HTMLInputElement>(null)
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(() =>
+    entry ? '' : new URLSearchParams(location.search).get('ticket') || '',
+  )
   const [rows, setRows] = useState<Stay[]>([])
   const [key, rekey] = useState(() => crypto.randomUUID())
   const [error, fail] = useState('')
@@ -271,6 +274,7 @@ export function Gate({
           )}
         </>
       )}
+      <RequestHelp gate={entry ? 'entry' : 'exit'} />
     </section>
   )
 }

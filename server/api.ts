@@ -2,7 +2,7 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import { signup, verify, status, team } from './team'
 import { upi } from './upi'
-import { current, login, logout, requireAdmin, throttle } from './auth'
+import { current, login, logout, requireAdmin, throttle, touchSession } from './auth'
 import { records, activity, releaseRequest } from './operations'
 import { prepare, admit, settle, availability, lookup, changeBay } from './gate'
 import { Problem, transaction, audit } from './db'
@@ -102,19 +102,78 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
       ])
       return respond({ ok: true }, 201)
     }
-    const user = await current(
-      pool,
-      token,
-      !['GET /api/session', 'GET /api/activity', 'GET /api/bays'].includes(route),
-    )
+    const user = await current(pool, token)
+    if (!user && token) cookie('')
     if (route === 'GET /api/session')
       return respond(user ? { role: user.role, username: user.username } : null)
     if (!user) throw new Problem(401, 'Please sign in to continue.')
+    const permissions: Record<string, readonly string[]> = {
+      'GET /api/team': ['admin', 'manager'],
+      'POST /api/team': ['admin', 'manager'],
+      'GET /api/bays': ['admin', 'manager'],
+      'POST /api/bays': ['admin'],
+      'POST /api/records': ['admin', 'manager', 'records'],
+      'POST /api/release': ['admin'],
+      'GET /api/activity': ['admin', 'manager'],
+      'GET /api/report': ['admin', 'manager'],
+      'POST /api/entry': ['admin', 'operator', 'kiosk'],
+      'POST /api/lookup': ['admin', 'operator', 'kiosk'],
+      'POST /api/exit': ['admin', 'operator', 'kiosk'],
+      'POST /api/upi': ['admin', 'operator', 'kiosk'],
+      'GET /api/messages': ['admin'],
+      'POST /api/resolve': ['admin'],
+      'POST /api/assistance': ['admin', 'operator', 'kiosk'],
+      'GET /api/assistance': ['admin', 'manager', 'operator'],
+      'POST /api/assistance/resolve': ['admin', 'manager', 'operator'],
+    }
+    const permitted = permissions[route]
+    if (!permitted) throw new Problem(404, 'Route not found.')
+    if (!permitted.includes(user.role)) throw new Problem(403, 'Access restricted.')
     await throttle(pool, 'staff:' + user.id, 90)
+    if (!['GET /api/activity', 'GET /api/bays', 'GET /api/assistance'].includes(route))
+      await touchSession(pool, token)
+    if (route === 'POST /api/assistance') {
+      await throttle(pool, 'help:' + user.id, 3)
+      const data = z
+        .strictObject({
+          gate: z.enum(['entry', 'exit']),
+          reason: z.enum([
+            'Ticket or scanner problem',
+            'Lost ticket',
+            'Payment problem',
+            'Other gate problem',
+          ]),
+        })
+        .parse(body)
+      await pool.query(
+        'INSERT INTO parkify.messages(email,body,gate,requested_by) VALUES($1,$2,$3,$4)',
+        [user.username + '@parkify.invalid', data.reason, data.gate, user.id],
+      )
+      return respond({ ok: true }, 201)
+    }
+    if (route === 'GET /api/assistance')
+      return respond(
+        (
+          await pool.query(
+            'SELECT id,gate,body,created_at FROM parkify.messages WHERE gate IS NOT NULL AND NOT resolved ORDER BY created_at LIMIT 50',
+          )
+        ).rows,
+      )
+    if (route === 'POST /api/assistance/resolve') {
+      const { id } = z.strictObject({ id: z.uuid() }).parse(body)
+      await transaction(pool, async (db) => {
+        const result = await db.query(
+          'UPDATE parkify.messages SET resolved=true WHERE id=$1 AND gate IS NOT NULL AND NOT resolved',
+          [id],
+        )
+        if (!result.rowCount) throw new Problem(409, 'Request already resolved or unavailable.')
+        await audit(db, user.id, 'resolve', id)
+      })
+      return respond({ ok: true })
+    }
     if (route === 'GET /api/team') return respond(await team(pool, user))
     if (route === 'POST /api/team') return respond(await team(pool, user, body))
-    const supervisor = ['admin', 'manager'].includes(user.role)
-    if (route === 'GET /api/bays' && supervisor)
+    if (route === 'GET /api/bays')
       return respond(
         (
           await pool.query(
@@ -122,13 +181,9 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
           )
         ).rows,
       )
-    if (route === 'POST /api/records' && ['admin', 'records'].includes(user.role))
-      return respond(await records(pool, body))
-    if (route === 'POST /api/release' && user.role === 'admin')
-      return respond(await releaseRequest(pool, user, body))
-    if (route === 'GET /api/activity' && supervisor) return respond(await activity(pool))
-    if (user.role === 'records' || (user.role === 'manager' && route !== 'GET /api/report'))
-      throw new Problem(403, 'Access restricted.')
+    if (route === 'POST /api/records') return respond(await records(pool, body))
+    if (route === 'POST /api/release') return respond(await releaseRequest(pool, user, body))
+    if (route === 'GET /api/activity') return respond(await activity(pool))
     if (route === 'POST /api/upi') return respond(await upi(pool, user, body))
     if (user.role === 'kiosk') {
       if (route === 'POST /api/lookup') z.strictObject({ query: z.uuid() }).parse(body)

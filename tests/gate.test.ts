@@ -212,6 +212,10 @@ test('three-wheeler ticket, simulated UPI and one settled receipt with no revenu
   const body = { id: car.id, amount: 1500, check: false }
   assert.equal((await (await call('upi', body, operator)).json()).demo, true)
   const simulate = { ...body, simulate: true }
+  assert.equal(
+    (await (await call('upi', { ...body, channel: 'card' }, operator)).json()).channel,
+    'card',
+  )
   assert.equal((await call('upi', simulate, await signIn('kiosk'))).status, 403)
   const receipt = (await (await call('upi', simulate, operator)).json()).receipt
   assert.equal(receipt.demo, true)
@@ -306,6 +310,21 @@ test('messages are rate limited across requests and resolved by admin', async ()
   assert.equal((await call('resolve', { id: message.id }, admin)).status, 200)
   assert.equal((await (await call('messages', undefined, admin)).json()).length, 3)
 })
+test('kiosk assistance is visible to attendants and supervisors, and can only be resolved once', async () => {
+  const kiosk = await signIn('kiosk')
+  const records = await signIn('records')
+  assert.equal(
+    (await call('assistance', { gate: 'exit', reason: 'Lost ticket' }, kiosk)).status,
+    201,
+  )
+  assert.equal((await call('assistance', undefined, kiosk)).status, 403)
+  assert.equal((await call('assistance', undefined, records)).status, 403)
+  const items = await (await call('assistance', undefined, operator)).json()
+  const id = items[0].id
+  assert.equal((await call('assistance/resolve', { id }, records)).status, 403)
+  assert.equal((await call('assistance/resolve', { id }, operator)).status, 200)
+  assert.equal((await call('assistance/resolve', { id }, operator)).status, 409)
+})
 test('session polling does not write a new row version', async () => {
   const version = async () =>
     (
@@ -344,7 +363,7 @@ test('express scanning is idempotent and isolated by role', async () => {
   assert.equal((await call('entry', { pass }, kiosk)).status, 409)
   assert.equal((await call('report', undefined, manager)).status, 200)
   const filter = { term: plate, day: '', state: 'paid', offset: 0 }
-  assert.equal((await call('records', filter, manager)).status, 403)
+  assert.equal((await call('records', filter, manager)).status, 200)
   assert.equal((await (await call('records', filter, records)).json()).items[0].id, a.id)
   assert.equal((await call('release', { id: a.id }, records)).status, 403)
   assert.equal((await (await call('release', { id: a.id }, admin)).json()).simulated, true)

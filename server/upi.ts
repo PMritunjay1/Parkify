@@ -24,15 +24,18 @@ async function razor(path: string, body?: object) {
   return res.json()
 }
 export async function upi(pool: Pool, user: Actor, body: unknown) {
-  const { id, amount, check, simulate } = z
+  const { id, amount, check, simulate, channel } = z
     .strictObject({
       id: z.uuid(),
       amount: z.int().positive(),
       check: z.boolean(),
       simulate: z.boolean().default(false),
+      channel: z.enum(['upi', 'card']).default('upi'),
     })
     .parse(body)
   const demo = !process.env.RAZORPAY_KEY_ID && !process.env.RAZORPAY_KEY_SECRET
+  if (channel === 'card' && (!demo || user.role === 'kiosk'))
+    throw new Problem(403, 'Card demo is available only at staffed demo lanes.')
   if (simulate && (!demo || user.role === 'kiosk'))
     throw new Problem(403, 'Staff confirmation is required for demo exits.')
   // Lock the same stay as the cash route. One payable QR per stay.
@@ -46,15 +49,17 @@ export async function upi(pool: Pool, user: Actor, body: unknown) {
       'SELECT qr,image,amount,expires FROM parkify.upi WHERE stay=$1 AND NOT cancelled',
       [id],
     )
+    if (channel === 'card' && prior)
+      throw new Problem(409, 'A UPI payment already exists. Check its status first.')
     if (demo && !prior) {
       const stay = await ticket(db, id)
       if (stay.due !== amount) throw new Problem(409, 'Price changed. Scan the ticket again.')
-      if (!simulate) return { demo: true, amount }
+      if (!simulate) return { demo: true, amount, channel }
       await db.query(
         'UPDATE parkify.stays SET received=0,exited=clock_timestamp(),exit_key=gen_random_uuid(),collected_by=$2,demo=true WHERE id=$1',
         [id, user.id],
       )
-      await audit(db, user.id, 'demo-exit', id)
+      await audit(db, user.id, channel === 'card' ? 'demo-card-exit' : 'demo-exit', id)
       return { receipt: await ticket(db, id) }
     }
     if (!prior) {

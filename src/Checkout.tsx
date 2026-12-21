@@ -9,6 +9,7 @@ type Payment = {
   receipt?: Stay
   expired?: boolean
   demo?: boolean
+  channel?: 'upi' | 'card'
 }
 
 export function Checkout({
@@ -30,7 +31,7 @@ export function Checkout({
   const [error, fail] = useState('')
   const [key, rekey] = useState(() => crypto.randomUUID())
   const amount = stay.due + (lost ? stay.lostFee : 0)
-  async function request(method: 'cash' | 'upi' | 'verify' | 'demo') {
+  async function request(method: 'cash' | 'upi' | 'verify' | 'demo' | 'card') {
     wait(true)
     hold(true)
     fail('')
@@ -44,6 +45,7 @@ export function Checkout({
         amount,
         check: method === 'verify',
         simulate: method === 'demo',
+        channel: method === 'card' || pending?.channel === 'card' ? 'card' : 'upi',
       })
       if (response.receipt) {
         paid(response.receipt)
@@ -96,6 +98,11 @@ export function Checkout({
               Pay by UPI QR
             </button>
           )}
+          {!kiosk && amount > 0 && !lost && (
+            <button className="outline" disabled={busy} onClick={() => void request('card')}>
+              Card payment demo
+            </button>
+          )}
           {kiosk && amount > 0 ? (
             <p>For cash, please use the staffed lane.</p>
           ) : (
@@ -111,14 +118,21 @@ export function Checkout({
       )}
       {pending?.demo && (
         <>
-          <strong>Demo UPI · No real payment</strong>
-          <QRCodeSVG
-            size={180}
-            marginSize={4}
-            value={'PARKIFY-DEMO-ONLY|' + stay.id + '|INR ' + amount / 100}
-            title="Simulation only"
-          />
-          <small>This code cannot transfer money. The simulated exit records ₹0 revenue.</small>
+          <strong>{pending.channel === 'card' ? 'Demo card' : 'Demo UPI'} · No real payment</strong>
+          {pending.channel !== 'card' && (
+            <QRCodeSVG
+              size={180}
+              marginSize={4}
+              value={'PARKIFY-DEMO-ONLY|' + stay.id + '|INR ' + amount / 100}
+              title="Simulation only"
+            />
+          )}
+          <small>
+            {pending.channel === 'card'
+              ? 'No card details are collected.'
+              : 'This code cannot transfer money.'}{' '}
+            The simulated exit records ₹0 revenue.
+          </small>
           {kiosk ? (
             <p>Ask an operator to complete the simulation.</p>
           ) : (

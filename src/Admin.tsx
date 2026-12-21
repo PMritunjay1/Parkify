@@ -67,8 +67,7 @@ export function Admin({ refresh }: { refresh: () => void }) {
       {error && <p role="alert">{error}</p>}
       <p>
         Revenue today · <strong>{report[0] ? cash(report[0].cash) : '…'}</strong> ·{' '}
-        {new Set(bays.map((b) => b.lot)).size} lots ·{' '}
-        <a href="/records_search.html">View tickets</a>
+        {new Set(bays.map((b) => b.lot)).size} lots · <a href="/records">View tickets</a>
       </p>
       <Activity bays={bays} />
       <ParkingMap staff source={bays} />
