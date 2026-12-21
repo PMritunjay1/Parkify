@@ -8,7 +8,7 @@ export function connect(url = process.env.DATABASE_URL) {
     connectionString: url,
     ssl: local
       ? false
-      : { rejectUnauthorized: true, ca: process.env.DB_CA?.replaceAll('\\n', '\n') },
+      : { rejectUnauthorized: true, ca: process.env.DB_CA?.trim().replaceAll('\\n', '\n') },
     max: 3,
     connectionTimeoutMillis: 4000,
     idleTimeoutMillis: 10000,
