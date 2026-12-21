@@ -1,0 +1,75 @@
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import type { Pool } from 'pg'
+import { Problem, transaction, audit } from './db'
+import type { User } from '../shared/parking'
+
+export type Actor = User & { id: string }
+const digest = (s: string) => createHash('sha256').update(s).digest('hex')
+function derive(password: string, salt: string) {
+  return new Promise<Buffer>((resolve, reject) =>
+    scrypt(
+      password,
+      salt,
+      64,
+      { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 },
+      (error, key) => (error ? reject(error) : resolve(key)),
+    ),
+  )
+}
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16).toString('hex')
+  return salt + ':' + (await derive(password, salt)).toString('hex')
+}
+
+export async function throttle(pool: Pool, key: string, max: number) {
+  const { rows } = await pool.query(
+    `INSERT INTO parkify.limits(bucket,expires_at) VALUES ($1,now()+interval '1 minute')
+ ON CONFLICT(bucket) DO UPDATE SET
+ hits=CASE WHEN limits.expires_at<=now() THEN 1 ELSE limits.hits+1 END,
+ expires_at=CASE WHEN limits.expires_at<=now() THEN excluded.expires_at ELSE limits.expires_at END RETURNING hits`,
+    [digest(key)],
+  )
+  if (rows[0].hits > max) throw new Problem(429, 'Too many attempts. Try again in one minute.')
+}
+export async function login(pool: Pool, username: string, password: string, old: string) {
+  await throttle(pool, 'account:' + username, 8)
+  const {
+    rows: [row],
+  } = await pool.query('SELECT * FROM parkify.staff WHERE username=$1', [username])
+  const [salt, stored] = row?.password_hash.split(':') ?? ['missing', '00'.repeat(64)]
+  const key = await derive(password, salt)
+  if (!timingSafeEqual(key, Buffer.from(stored, 'hex')) || !row?.enabled)
+    throw new Problem(401, 'Incorrect username or password.')
+  const token = randomBytes(32).toString('hex')
+  await transaction(pool, async (db) => {
+    const check = await db.query(
+      'SELECT id FROM parkify.staff WHERE id=$1 AND password_hash=$2 AND enabled FOR UPDATE',
+      [row.id, row.password_hash],
+    )
+    if (!check.rowCount) throw new Problem(401, 'Sign in again.')
+    await db.query('DELETE FROM parkify.sessions WHERE digest=$1', [digest(old)])
+    await db.query('INSERT INTO parkify.sessions(digest,staff_id) VALUES($1,$2)', [
+      digest(token),
+      row.id,
+    ])
+    await audit(db, row.id, 'login', row.id)
+  })
+  return { token, user: { username, role: row.role } }
+}
+export async function current(pool: Pool, token: string, touch: boolean): Promise<Actor | null> {
+  if (!/^[a-f0-9]{64}$/.test(token)) return null
+  const { rows } = await pool.query(
+    `UPDATE parkify.sessions s SET touched_at=CASE WHEN $2 THEN now() ELSE touched_at END
+ FROM parkify.staff u WHERE s.staff_id=u.id AND u.enabled AND s.digest=$1
+ AND s.touched_at>now()-interval '30 minutes' AND s.created_at>now()-interval '8 hours'
+ RETURNING u.id,u.username,u.role`,
+    [digest(token), touch],
+  )
+  return rows[0] ?? null
+}
+export async function logout(pool: Pool, token: string) {
+  await pool.query('DELETE FROM parkify.sessions WHERE digest=$1', [digest(token)])
+}
+export function requireAdmin(actor: Actor) {
+  if (actor.role !== 'admin') throw new Problem(403, 'Administrator access required.')
+}
