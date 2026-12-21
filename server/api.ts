@@ -134,8 +134,18 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
     }
     throw new Problem(404, 'Route not found.')
   } catch (error) {
-    if (error instanceof z.ZodError)
-      return respond({ error: 'Check the input format and try again.' }, 400)
+    if (error instanceof z.ZodError) {
+      const input = error.issues[0]?.path[0]
+      const invalidPlate = input === 'plate' || route === 'POST /api/lookup'
+      return respond(
+        {
+          error: invalidPlate
+            ? 'Enter a registration such as DL01AB1234 or 24BH1234AA. For lookup, you can also use a ticket ID.'
+            : 'Check the input format and try again.',
+        },
+        400,
+      )
+    }
     if (error instanceof Problem) {
       if (error.status === 429) headers.set('Retry-After', '60')
       return respond({ error: error.message }, error.status)

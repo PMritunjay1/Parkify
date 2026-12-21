@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, Component, type ReactNode } from 'react'
+import { useRef, useState, useCallback, useEffect, Component, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LockKeyhole, LogOut } from 'lucide-react'
 import '@fontsource-variable/manrope/index.css'
@@ -86,13 +86,17 @@ function App() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [user, setUser] = useState<User | null>(null)
+  const sequence = useRef(0)
   const refresh = useCallback(async () => {
+    const attempt = ++sequence.current
     try {
-      setLots(await api<Lot[]>('lots'))
+      const next = await api<Lot[]>('lots')
+      if (attempt !== sequence.current) return
+      setLots(next)
       setUpdated(new Date())
       setError('')
     } catch (e) {
-      setError(message(e))
+      if (attempt === sequence.current) setError(message(e))
     }
   }, [])
   useEffect(() => {
