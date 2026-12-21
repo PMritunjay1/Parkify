@@ -37,6 +37,7 @@
     "format": "prettier --write .",
     "check": "prettier --check . && tsc --noEmit",
     "e2e": "playwright test",
-    "evaluate": "tsx scripts/evaluate.ts"
+    "evaluate": "tsx scripts/evaluate.ts",
+    "benchmark": "tsx scripts/benchmark.ts"
   }
 }
