@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173 and use **Staff login**. The local usernames are **operator** and **admin**. Enter DL01AB2345, print the ticket and paste its reference into **Search & exit**. Use a fresh admin login to inspect the seven-day report, close a free bay, or resolve a support request. Stop with Ctrl+C. Each run starts fresh.
+Open http://127.0.0.1:5173 and use **Staff login**. The local usernames are **operator**, **admin**, **manager**, **records** and **kiosk**. Enter DL01AB2345, print the ticket and paste its reference into **Search & exit**. Use a fresh admin login to inspect the seven-day report, close a free bay, or resolve a support request. Stop with Ctrl+C. Each run starts fresh.
 
 ## How tickets are priced
 
@@ -47,7 +47,7 @@ Browser  →  Netlify CDN  →  dist/ React application
 | scripts                  | Staff provisioning, migration, disposable development, comparison and benchmark      |
 | tests                    | Integration tests against PostgreSQL plus Chromium workflows                         |
 
-Public users can read aggregate availability and contact the team. Operators issue QR tickets, look up a plate or ticket, and record cash. Administrators also manage bays, assisted exits, reports and messages. The browser polls every 30 seconds while visible. A refreshed count remains advisory until a gate admission commits.
+[Try Express entry](https://parkify-iiit.netlify.app/express.html) or [open staff login](https://parkify-iiit.netlify.app/login.html). See [gate design and queue experiment](docs/GATES.md) for the nine page routes and roles. Public users can prepare a pass, read aggregate availability and contact the team. Operators issue QR tickets, look up a plate or ticket, and record cash. Administrators also manage bays, assisted exits, reports and messages. The browser polls every 30 seconds while visible. A refreshed count remains advisory until a gate admission commits.
 
 ## Verification
 

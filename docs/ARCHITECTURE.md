@@ -6,18 +6,18 @@ The diagram shows the deployed system. The legacy PostgreSQL tables are privatel
 
 ```mermaid
 flowchart TB
-  subgraph browser["One React application"]
+  subgraph browser["Nine HTML pages sharing React components"]
     direction LR
-    D["Driver · availability and contact"]
-    O["Operator · entry and checkout"]
-    A["Administrator · maintenance and reports"]
+    D["Driver · availability, express pass and contact"]
+    O["Operator and kiosk · gates"]
+    A["Admin · operations, manager · reports, records · search"]
   end
   D & O & A --> N["Existing Netlify hostname · HTTPS"]
   N --> CDN["Static CDN · dist"]
   N -->|"Same-origin /api/*"| EDGE["IP rate limit · managed request distribution"]
   EDGE --> F["Stateless TypeScript function"]
   F --> V["Origin, body size, schema and session checks"]
-  V --> P["Public · aggregate counts and contact"]
+  V --> P["Public · counts, pass preparation and contact"]
   V --> G["Gate · admission, lookup and cash settlement"]
   V --> M["Admin · closures, receipts and support"]
   P & G & M --> Q["pg pool · up to 3 clients per instance"]
@@ -31,21 +31,36 @@ Static HTML, CSS, fonts and JS ship from dist. No browser code talks directly to
 
 ## Mapping the supplied diagram
 
-| Former page and script | Current component      | Same-origin operations                                      | Access                                        |
-| ---------------------- | ---------------------- | ----------------------------------------------------------- | --------------------------------------------- |
-| index                  | main, Availability     | GET lots and session, POST login, logout and contact        | Public and session owner                      |
-| entry_gate             | Gate and VehiclePicker | POST entry                                                  | Operator or admin                             |
-| exit_gate              | Gate and Ticket        | POST lookup and exit                                        | Operator or admin, lost tickets require admin |
-| admin_dashboard        | Admin                  | GET and POST bays, GET messages, POST resolve               | Admin                                         |
-| records_search         | Gate search            | POST lookup by registration, UUID or imported ticket number | Operator or admin                             |
-| reports_page           | Admin                  | GET report for the last seven IST calendar days             | Admin                                         |
+Each page is a Vite HTML entry with shared React components. Direct URLs survive refresh. See [gate operations](GATES.md) for the access matrix. The API checks the current database role on each protected request.
 
-All paths above start with /api/. The alternate legacy HTML paths redirect to the homepage. The two Render URLs are absent from the release runtime. The current report is a fixed seven-day summary. Custom historical ranges and archived legacy transaction search remain future work.
+```mermaid
+sequenceDiagram
+  participant D as Driver
+  participant G as Entry terminal
+  participant A as Parkify API
+  participant P as PostgreSQL
+  D->>A: POST prepare with plate and class
+  A->>P: Insert expiring pass
+  A-->>D: Random UUID and expiry
+  D->>G: Present QR
+  G->>A: POST entry with pass and session
+  A->>P: Validate pass and serialize allocation
+  P-->>A: Existing ticket or newly committed stay
+  A-->>G: Bay and printable exit QR
+```
+
+Expired passes are cleared on subsequent preparations. The pass ID doubles as the entry retry key. The stay retains that key independently of pass cleanup. Historical search covers the current schema including migrated stays. Older archived transactions remain private.
 
 ## Physical data model
 
 ```mermaid
 erDiagram
+  PASSES {
+    uuid id PK
+    text plate
+    text kind
+    timestamptz expires
+  }
   LOTS ||--o{ BAYS : contains
   BAYS ||--o{ STAYS : hosts
   TARIFFS ||--o{ STAYS : prices
