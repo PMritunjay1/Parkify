@@ -1,8 +1,8 @@
 # Release and recovery
 
-## Stop conditions
+## Before future releases
 
-Keep production on the existing site until staging passes and the old system is reconciled. The public frontend snapshot and legacy signing material require a separate exposure review. Remove old public downloads and historical deploy artifacts where possible. Rotate the old signing secret on every service, disable startup seed accounts and reset passwords. Assess other exposed credentials and any affected people. Deleting files in a later commit cannot retract earlier downloads or Git history. Coordinate any history rewrite with repository owners and collaborators.
+The initial migration is complete. Keep the existing Netlify site ID and production branch for future releases. The migration steps below are a reference for restoring or rehearsing the original cutover. Never rerun the legacy import on an upgraded database. The public frontend snapshot and legacy signing material require a separate exposure review. Remove old public downloads and historical deploy artifacts where possible. Rotate the old signing secret on every service, disable startup seed accounts and reset passwords. Assess other exposed credentials and any affected people. Deleting files in a later commit cannot retract earlier downloads or Git history. Coordinate any history rewrite with repository owners and collaborators.
 
 Verify the actual Netlify project, Render services and Supabase database by authenticated control-plane inspection. A public URL cannot prove which database receives writes. Identify automated deployments, access logs, the system of record and active gates. Confirm the intended organization name and rate policy. Verify that backups can be restored to an isolated database before changing production.
 
@@ -30,7 +30,7 @@ Use db/preflight.sql on Supabase to check source counts. Freeze old entry and pa
 
 Keep the same Netlify project and subdomain. Link it to PMritunjay1/Parkify with the repository root as base, npm run build as command, dist as publish directory and netlify/functions as function directory. The old Render services are unnecessary for the new application. A different hosting provider cannot own the existing netlify.app address.
 
-Set the following in Netlify's function environment and separate production and preview scopes. Never use a VITE_ prefix for secrets.
+Set the following in Netlify's production environment with Functions included in scope and separate production and preview scopes. Never use a VITE_ prefix for secrets.
 
 | Variable     | Production value                                                          |
 | ------------ | ------------------------------------------------------------------------- |

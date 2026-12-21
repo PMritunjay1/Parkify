@@ -1,6 +1,6 @@
 # Parkify architecture
 
-The diagram shows the release candidate in this branch. The original six-page deployment remains separate until cutover. Open the [interactive walkthrough](architecture.html) locally to trace five requests without a server.
+The diagram shows the deployed system. The legacy PostgreSQL tables are privately archived. Open the [interactive walkthrough](architecture.html) locally to trace five requests without a server.
 
 ## System boundary
 

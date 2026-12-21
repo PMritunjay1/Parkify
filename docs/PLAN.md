@@ -4,13 +4,13 @@
 
 See [system boundaries, the ER diagram and admission sequence](ARCHITECTURE.md). Open [the interactive architecture walkthrough](architecture.html) from the checkout for an offline interview demo. All five flows use the same backend.
 
-| Phase            | Result                                                                                   | Acceptance evidence                                                     |
-| ---------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Consolidation    | One repository, React, TypeScript and a same-origin function                             | Production build and GitHub Actions                                     |
-| Persistence      | Versioned migrations, normalized lots, bays, tariff history, stays, identity and support | Repeatable migrations, foreign-key checks and import rollback tests     |
-| Gate correctness | Transactional class locks, uniqueness, retry keys, price pinning and immutable receipts  | PostgreSQL contention tests and six-lane benchmark                      |
-| Experience       | Driver, operator and administrator workflows                                             | Browser checks at desktop and mobile sizes                              |
-| Deployment       | Existing Netlify project and Supabase Free                                               | Requires live account checks, backup, smoke test and credential handoff |
+| Phase            | Result                                                                                   | Acceptance evidence                                                                                |
+| ---------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Consolidation    | One repository, React, TypeScript and a same-origin function                             | Production build and GitHub Actions                                                                |
+| Persistence      | Versioned migrations, normalized lots, bays, tariff history, stays, identity and support | Repeatable migrations, foreign-key checks and import rollback tests                                |
+| Gate correctness | Transactional class locks, uniqueness, retry keys, price pinning and immutable receipts  | PostgreSQL contention tests and six-lane benchmark                                                 |
+| Experience       | Driver, operator and administrator workflows                                             | Browser checks at desktop and mobile sizes                                                         |
+| Deployment       | Netlify Free and existing Supabase Postgres project                                      | Verified database backup, private legacy archive, hosted login and role checks on the original URL |
 
 ### Zero-cost operating envelope
 

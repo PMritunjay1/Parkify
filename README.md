@@ -1,6 +1,6 @@
 # Parkify
 
-A campus parking system that coordinates concurrent gates and explains how it chooses a bay. The release branch replaces both previous application runtimes with one React and TypeScript project. The intended public address is [parkify-iiit.netlify.app](https://parkify-iiit.netlify.app/). A branch push does not switch the live site.
+A campus parking system that coordinates concurrent gates and explains how it chooses a bay. The UI and API share a single React and TypeScript project. [Open the live application](https://parkify-iiit.netlify.app/). The connected Netlify project publishes from main.
 
 ![Parkify availability screen with synthetic campus activity](docs/dashboard.png)
 
@@ -17,7 +17,7 @@ Open http://127.0.0.1:5173 and use **Staff login**. The local usernames are **op
 
 ## Architecture
 
-[View the architecture and database diagram](docs/ARCHITECTURE.md) · [Download the offline walkthrough](docs/architecture.html) · [Free-tier deployment plan](docs/PLAN.md)
+[View the architecture and database diagram](docs/ARCHITECTURE.md) · [Download the offline walkthrough](https://raw.githubusercontent.com/PMritunjay1/Parkify/main/docs/architecture.html) · [Free-tier deployment plan](docs/PLAN.md)
 
 ```text
 Browser  →  Netlify CDN  →  dist/ React application
