@@ -77,6 +77,7 @@ export function Availability({
         <Scene />
       </section>
       <div className="between toolbar">
+        <a href="#parking-map">View live map ↓</a>
         <VehiclePicker kind={kind} choose={choose} />
         <button className="quiet" title="Refresh availability" onClick={refresh}>
           <RefreshCw size={15} />

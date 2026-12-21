@@ -3,9 +3,13 @@ import { createRoot } from 'react-dom/client'
 import { LockKeyhole, LogOut } from 'lucide-react'
 import '@fontsource-variable/manrope/index.css'
 import './styles.css'
+import './floor.css'
 import { Availability } from './Availability'
 import { Express, Records, Reports } from './Operations'
-import { Gate } from './Gate'
+import { lazy, Suspense } from 'react'
+import { Staff, Team, roleNames, ConfirmEmail } from './Staff'
+import { ParkingMap } from './Map'
+const Gate = lazy(() => import('./Gate').then((m) => ({ default: m.Gate })))
 import { Admin } from './Admin'
 import { api, message } from './client'
 import type { User, Kind, AvailabilityRow } from '../shared/parking'
@@ -41,17 +45,13 @@ function allowed(user: User, target: Page) {
     (target === 'exit' && ['operator', 'kiosk'].includes(user.role))
   )
 }
-function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [show, setShow] = useState(false)
-  const [sent, setSent] = useState(false)
+function Contact() {
+  const [busy, setBusy] = useState(false),
+    [sent, setSent] = useState(false),
+    [error, setError] = useState('')
   return (
     <section className="panel">
-      <h1>{login ? 'Staff sign in' : 'Contact the team'}</h1>
-      {login && (
-        <p>Parking staff can sign in here. Drivers can check availability without an account.</p>
-      )}
+      <h1>Contact the team</h1>
       {sent ? (
         <p role="status">Message received. The parking team can follow up by email.</p>
       ) : (
@@ -59,14 +59,9 @@ function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }
           onSubmit={async (e) => {
             e.preventDefault()
             setBusy(true)
-            setError('')
-            const data = Object.fromEntries(new FormData(e.currentTarget))
             try {
-              if (login) onLogin(await api<User>('login', data))
-              else {
-                await api('contact', data)
-                setSent(true)
-              }
+              await api('contact', Object.fromEntries(new FormData(e.currentTarget)))
+              setSent(true)
             } catch (e) {
               setError(message(e))
             } finally {
@@ -74,47 +69,17 @@ function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }
             }
           }}
         >
-          {login ? (
-            <>
-              <label>
-                Username
-                <input required name="username" autoComplete="username" maxLength={48} />
-              </label>
-              <label>
-                Password
-                <input
-                  required
-                  name="password"
-                  type={show ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  maxLength={128}
-                />
-              </label>
-              <label>
-                <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />{' '}
-                Show password
-              </label>
-            </>
-          ) : (
-            <>
-              <label>
-                Email
-                <input required type="email" name="email" maxLength={254} />
-              </label>
-              <label>
-                Message
-                <textarea name="body" required minLength={5} maxLength={1000} rows={5} />
-              </label>
-              <small>
-                Include only the details needed for follow-up. Do not include payment or identity
-                documents.
-              </small>
-            </>
-          )}
+          <label>
+            Email
+            <input type="email" name="email" required maxLength={254} />
+          </label>
+          <label>
+            Message
+            <textarea name="body" minLength={5} maxLength={1000} rows={5} required />
+          </label>
+          <small>Do not include payment or identity documents.</small>
           {error && <p role="alert">{error}</p>}
-          <button disabled={busy}>
-            {busy ? 'Please wait…' : login ? 'Sign in' : 'Send message'}
-          </button>
+          <button disabled={busy}>Send message</button>
         </form>
       )}
     </section>
@@ -251,44 +216,56 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        {notice && <p role="alert">{notice}</p>}
-        {page === 'lots' && <Availability {...{ lots, kind, choose, updated, refresh, error }} />}
-        {page === 'express' && <Express />}
-        {ready &&
-          user &&
-          !['login', 'lots', 'express', 'contact'].includes(page) &&
-          !allowed(user, page) && <p role="alert">This account cannot access that page.</p>}
-        {(page === 'contact' ||
-          page === 'login' ||
-          (ready && !user && !['lots', 'express'].includes(page))) && (
-          <Form
-            key={page}
-            login={page !== 'contact'}
-            onLogin={(u) => {
-              setNotice('')
-              setUser(u)
-              go(allowed(u, page) ? (page === 'login' ? home[u.role] : page) : home[u.role])
-            }}
-          />
-        )}
-        {(page === 'gate' || page === 'exit') && user && allowed(user, page) && (
-          <Gate
-            mode={page === 'gate' ? 'entry' : 'lookup'}
-            kiosk={user.role === 'kiosk'}
-            admin={user.role === 'admin'}
-          />
-        )}
-        {page === 'records' && user && allowed(user, page) && (
-          <Records admin={user.role === 'admin'} />
-        )}
-        {page === 'reports' && user && allowed(user, page) && <Reports />}
-        {page === 'admin' && user?.role === 'admin' && <Admin refresh={refresh} />}
+        <Suspense fallback={<p role="status">Loading…</p>}>
+          {notice && <p role="alert">{notice}</p>}
+
+          {page === 'lots' && <Availability {...{ lots, kind, choose, updated, refresh, error }} />}
+          {page === 'lots' && <ParkingMap />}
+          {page === 'express' && <Express />}
+          {ready &&
+            user &&
+            !['login', 'lots', 'express', 'contact'].includes(page) &&
+            !allowed(user, page) && <p role="alert">This account cannot access that page.</p>}
+          {page === 'contact' && <Contact />}
+          {(page === 'login' ||
+            (ready && !user && !['lots', 'express', 'contact'].includes(page))) && (
+            <Staff done={(u) => go(page !== 'login' && allowed(u, page) ? page : home[u.role])} />
+          )}
+
+          {(page === 'gate' || page === 'exit') && user && allowed(user, page) && (
+            <Gate
+              mode={page === 'gate' ? 'entry' : 'lookup'}
+              kiosk={user.role === 'kiosk'}
+              admin={user.role === 'admin'}
+            />
+          )}
+          {page === 'records' && user && allowed(user, page) && (
+            <Records admin={user.role === 'admin'} />
+          )}
+          {page === 'reports' && user && allowed(user, page) && (
+            <>
+              <Reports />
+              {user.role === 'manager' && (
+                <>
+                  <Team admin={false} />
+                  <ParkingMap staff />
+                </>
+              )}
+            </>
+          )}
+          {page === 'admin' && user?.role === 'admin' && (
+            <>
+              <Team admin />
+              <Admin refresh={refresh} />
+            </>
+          )}
+        </Suspense>
       </main>
       <footer className="wrap between">
         <span>Parkify · Parking operations</span>
         {user ? (
           <span>
-            {user.username} · {user.role}
+            {user.username} · {roleNames[user.role]}
           </span>
         ) : (
           <span>{import.meta.env.DEV ? 'Local simulation' : 'Gate-based availability'}</span>
@@ -313,8 +290,7 @@ class Boundary extends Component<{ children: ReactNode }> {
     )
   }
 }
+const confirmation = new URLSearchParams(location.hash.slice(1)).get('confirmation_token')
 createRoot(document.getElementById('root')!).render(
-  <Boundary>
-    <App />
-  </Boundary>,
+  <Boundary>{confirmation ? <ConfirmEmail token={confirmation} /> : <App />}</Boundary>,
 )

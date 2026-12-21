@@ -1,0 +1,172 @@
+.floor {
+  background: white;
+  border: 1px solid var(--line);
+  padding: clamp(12px, 3vw, 30px);
+  border-radius: 22px;
+  margin: 24px auto;
+}
+.floor h2,
+.staff h2 {
+  margin: 0;
+}
+.levels,
+.legend,
+.member,
+.reportControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 16px 0;
+}
+.member {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  overflow-wrap: anywhere;
+}
+.member > div {
+  flex: 1;
+  min-width: 140px;
+}
+.member button {
+  text-transform: capitalize;
+}
+.levels button {
+  background: #edf3ee;
+  color: var(--pine);
+  padding: 10px 14px;
+}
+.levels [aria-pressed='true'] {
+  background: var(--pine);
+  color: white;
+}
+.garage {
+  background: #193f3a;
+  color: white;
+  padding: 10px 16px 4px;
+  border: 5px solid #d5dfd9;
+  border-radius: 18px;
+  margin-top: 16px;
+}
+.drive {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  padding: 10px 3px;
+  color: #eff8dd;
+}
+.spaces {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 4px;
+  border-block: 1px dashed #a4b7ad;
+  padding: 4px 0;
+}
+.spaces button,
+.legend span {
+  padding: 7px 1px;
+  font-size: 13px;
+  border-radius: 6px;
+  min-width: 0;
+  min-height: 36px;
+  font-weight: 750;
+}
+.spaces button[aria-pressed='true'] {
+  outline: 3px solid #ffe16b;
+  z-index: 1;
+  transform: scale(1.08);
+}
+.legend span {
+  padding: 8px 12px;
+}
+.Vacant {
+  background: #d9f8ca;
+  color: #124d32;
+}
+.Occupied {
+  background: #ffcaab;
+  color: #782918;
+}
+.Closed {
+  background: repeating-linear-gradient(45deg, #ced7d8 0 5px, #e6ecec 5px 10px);
+  color: #34464f;
+}
+.muted {
+  opacity: 0.48;
+}
+.bayInfo {
+  position: sticky;
+  bottom: 10px;
+  z-index: 2;
+  border: 1px solid var(--line);
+  background: #eff5ee;
+  padding: 14px;
+  margin: 10px 0;
+  border-radius: 12px;
+  min-height: 54px;
+}
+.reportControls input,
+.reportControls select {
+  max-width: 100%;
+}
+.reportControls label {
+  flex: 1;
+  min-width: 145px;
+}
+@media (max-width: 620px) {
+  .spaces {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .garage {
+    padding: 6px;
+  }
+  .drive {
+    font-size: 10px;
+  }
+  .floor .levels button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .staff .member button {
+    padding: 9px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  main {
+    animation: arrive 0.22s ease-out;
+  }
+  button,
+  .cards article {
+    transition:
+      background-color 0.16s,
+      transform 0.16s;
+  }
+  button:active {
+    transform: scale(0.98);
+  }
+  .ticket,
+  .bayInfo,
+  .panel [role='status'] {
+    animation: arrive 0.2s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      transform: translateY(5px);
+      opacity: 0.25;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
+@media print {
+  .reportControls,
+  .floor,
+  .staff,
+  body:has(.bar) header {
+    display: none;
+  }
+}

@@ -94,7 +94,7 @@ type History = {
 export function Records({ admin }: { admin: boolean }) {
   const [data, set] = useState<History>()
   const [note, notify] = useState('')
-  const [filters, change] = useState({ term: '', day: '', state: 'all' })
+  const [filters, change] = useState({ term: '', day: '', state: 'all', sort: 'recent' })
   const [offset, move] = useState(0)
   const [busy, wait] = useState(false)
   async function search(start: number) {
@@ -140,6 +140,15 @@ export function Records({ admin }: { admin: boolean }) {
             </select>
           </label>
         </div>
+        <label>
+          Order records
+          <select disabled={busy} onChange={(e) => update('sort', e.target.value)}>
+            <option value="recent">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="plate">Registration A–Z</option>
+            <option value="amount">Highest amount</option>
+          </select>
+        </label>
         <button disabled={busy}>Search records</button>
       </form>
       {note && <p role="status">{note}</p>}
@@ -195,13 +204,41 @@ export function Records({ admin }: { admin: boolean }) {
   )
 }
 export function Reports() {
-  const [rows, set] = useState<Report>([])
+  const [data, set] = useState<Report>([])
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date())
+  const [end, choose] = useState(today)
+  const [filter, search] = useState('')
+  const [sort, order] = useState<'day' | 'cash' | 'entries' | 'exits' | 'occupied'>('day')
+  const [desc, reverse] = useState(true)
+  const rows = data
+    .filter((r) => r.day.includes(filter.trim()))
+    .sort((a, b) => (desc ? -1 : 1) * (a[sort] < b[sort] ? -1 : a[sort] > b[sort] ? 1 : 0))
   const [error, fail] = useState('')
   useEffect(() => {
-    api<Report>('report')
-      .then(set)
-      .catch((e) => fail(message(e)))
-  }, [])
+    let active = true
+    fail('')
+    set([])
+    if (end && end <= today)
+      api<Report>('report?end=' + end)
+        .then((value) => {
+          if (active) set(value)
+        })
+        .catch((e) => {
+          if (active) fail(message(e))
+        })
+    else fail('Select a week ending today or earlier.')
+    return () => {
+      active = false
+    }
+  }, [end, today])
+  async function pdf() {
+    try {
+      const { download } = await import('./ReportPdf')
+      await download(rows, end)
+    } catch (e) {
+      fail(message(e))
+    }
+  }
   function csv() {
     const text = [
       'IST date,Entries,Exits,Occupied at close or now,Revenue INR',
@@ -216,6 +253,40 @@ export function Reports() {
   return (
     <section className="panel wide">
       <h1>Weekly reports</h1>
+      <div className="reportControls">
+        <label>
+          Week ending
+          <input type="date" value={end} max={today} onChange={(e) => choose(e.target.value)} />
+        </label>
+        <label>
+          Filter by date
+          <input
+            type="search"
+            placeholder="YYYY-MM-DD"
+            value={filter}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        <label>
+          Sort by
+          <select value={sort} onChange={(e) => order(e.target.value as typeof sort)}>
+            <option value="day">Date</option>
+            <option value="cash">Revenue</option>
+            <option value="entries">Entries</option>
+            <option value="exits">Exits</option>
+            <option value="occupied">Occupancy</option>
+          </select>
+        </label>
+        <button className="outline" onClick={() => reverse(!desc)}>
+          {desc ? 'Descending ↓' : 'Ascending ↑'}
+        </button>
+      </div>
+      <p>
+        <b>{cash(rows.reduce((sum, r) => sum + r.cash, 0))}</b> collected ·{' '}
+        {rows.reduce((sum, r) => sum + r.entries, 0)} entries ·{' '}
+        {rows.reduce((sum, r) => sum + r.exits, 0)} exits
+      </p>
+      {!!data.length && !rows.length && <p>No matching report dates.</p>}
       <p>
         Seven calendar days in India. Occupancy counts parked vehicles at day end or now for today.
       </p>
@@ -224,12 +295,17 @@ export function Reports() {
         <button disabled={!rows.length} onClick={csv}>
           Download CSV
         </button>
-        <button onClick={() => window.print()}>Print / Save PDF</button>
+        <button disabled={!rows.length} onClick={() => void pdf()}>
+          Download PDF
+        </button>
+        <button className="quiet" onClick={() => window.print()}>
+          Print
+        </button>
       </div>
       {(['cash', 'occupied'] as const).map((key) => (
         <div key={key}>
           <h2>{key === 'cash' ? 'Revenue collected' : 'Occupied bays'}</h2>
-          {[...rows].reverse().map((r) => (
+          {rows.map((r) => (
             <div className="bar" key={r.day}>
               <span>{r.day.slice(5)}</span>
               <meter

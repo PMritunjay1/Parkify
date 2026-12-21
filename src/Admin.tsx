@@ -1,3 +1,4 @@
+import { ParkingMap } from './Map'
 import { Activity } from './Operations'
 import { useCallback, useState, useEffect } from 'react'
 import type { Bay, Message, Report } from '../shared/parking'
@@ -64,7 +65,14 @@ export function Admin({ refresh }: { refresh: () => void }) {
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
+      <p>
+        Revenue today · <strong>{report[0] ? cash(report[0].cash) : '…'}</strong> ·{' '}
+        {new Set(bays.map((b) => b.lot)).size} lots ·{' '}
+        <a href="/records_search.html">View tickets</a>
+      </p>
       <Activity bays={bays} />
+      <ParkingMap staff source={bays} />
+
       <h2>Last seven days · IST</h2>
       <table>
         <thead>
