@@ -1,10 +1,12 @@
+import { Rules, BreakdownView } from './Pricing'
 import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Printer, Search, ArrowRight } from 'lucide-react'
 import { type Stay, type Kind } from '../shared/parking'
 import { VehiclePicker } from './Availability'
 import { cash, api, message, time } from './client'
-function Ticket({ stay }: { stay: Stay }) {
+function Ticket({ stay, lost }: { stay: Stay; lost: boolean }) {
+  const penalty = stay.exited ? stay.penalty : lost ? stay.lostFee : 0
   return (
     <article className="ticket">
       <div className="between">
@@ -17,10 +19,20 @@ function Ticket({ stay }: { stay: Stay }) {
       </div>
       <p>Entry · {time(stay.entered)}</p>
       {stay.exited && <p>Exit · {time(stay.exited)}</p>}
-      <p>
-        {stay.exited ? 'Received' : 'Current fee'} · <b>{cash(stay.due)}</b>
-        {stay.penalty > 0 ? ' (includes ' + cash(stay.penalty) + ' penalty)' : ''}
+      <Rules rate={stay.rate} />
+      <BreakdownView
+        rate={stay.rate}
+        bill={stay.breakdown}
+        penalty={penalty}
+        received={stay.received}
+      />
+      <p className="ticketTotal">
+        {stay.exited ? 'Received' : 'Current fee'}{' '}
+        <b>{cash(stay.received ?? stay.due + penalty)}</b>
       </p>
+      {!stay.exited && (
+        <small>Checked at {time(stay.pricedAt)}. The fee is verified again at exit.</small>
+      )}
       <code>{stay.id}</code>
       <button
         className="quiet"
@@ -160,7 +172,7 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
       )}
       {rows.map((stay) => (
         <div key={stay.id}>
-          <Ticket stay={stay} />
+          <Ticket stay={stay} lost={!stay.exited && lost} />
           {mode === 'lookup' && !stay.exited && (
             <div className="pay">
               {admin && (

@@ -617,3 +617,72 @@ summary {
     margin-top: 10px;
   }
 }
+.calculator {
+  gap: 12px;
+  min-width: 315px;
+}
+.calculator select {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 5px;
+}
+.calculator label {
+  flex: 1;
+}
+.calculator output {
+  display: block;
+  line-height: 1.8;
+}
+.rules {
+  max-width: 65ch;
+}
+.charges {
+  padding: 12px 0;
+  margin: 12px 0;
+  border-block: 1px dashed #acbeb5;
+  font-size: 14px;
+}
+.rates .charges {
+  max-width: 510px;
+}
+.charges div,
+.ticketTotal {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+}
+.charges dd {
+  margin: 0;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.saving {
+  color: var(--green);
+}
+.ticketTotal b {
+  font-size: 23px;
+  color: var(--pine);
+}
+@media (max-width: 760px) {
+  .calculator {
+    min-width: 0;
+    flex-wrap: wrap;
+    padding: 14px;
+  }
+  .calculator label {
+    min-width: 72px;
+  }
+  .calculator output {
+    font-size: 21px;
+  }
+}
+@media print {
+  .ticket {
+    break-inside: avoid;
+  }
+  .ticket .charges {
+    font-size: 12px;
+  }
+}
