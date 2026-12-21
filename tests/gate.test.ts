@@ -394,6 +394,16 @@ test('map redaction, email verification, approval scope, manager seats and suspe
     const manager = await signIn('manager')
     const bays = await (await call('map')).json()
     assert.equal(bays.length, 300)
+    const overview = await (await call('overview')).json()
+    assert.equal(overview.bays.length, 300)
+    for (const l of overview.lots) {
+      const matching = overview.bays.filter(
+        (b: { lot: string; kind: string; closed: boolean }) =>
+          b.lot === l.lot && b.kind === l.kind && !b.closed,
+      )
+      assert.equal(l.total, matching.length)
+      assert.equal(l.free, matching.filter((b: { busy: boolean }) => !b.busy).length)
+    }
     assert.ok(!bays.some((b: object) => 'plate' in b || 'entered' in b))
     assert.ok(
       (await (await call('bays', undefined, manager)).json()).some(
@@ -405,12 +415,31 @@ test('map redaction, email verification, approval scope, manager seats and suspe
     const { proof } = await (await call('signup', data)).json()
     assert.ok(proof)
     assert.equal((await call('verify', { token: 'invalid-link' })).status, 400)
-    assert.equal((await call('verify', { token: 'verified' })).status, 200)
+    const verified = await call('verify', { token: 'verified' })
+    assert.equal(verified.status, 200)
+    const continuation = verified.headers.get('set-cookie')!.split(';')[0]
+    assert.match(continuation, /^__Host-parkify-registration=/)
+    assert.equal(
+      (await (await call('registration', undefined, continuation)).json()).state,
+      'pending',
+    )
+    assert.equal(
+      (await (await call('registration', { remember: true }, continuation)).json()).state,
+      'pending',
+    )
     const members = await (await call('team', undefined, admin)).json()
     const id = members.find((m: { email: string }) => m.email === email).id
     assert.equal((await call('team', { id, decision: 'approve' }, manager)).status, 403)
     assert.equal((await call('login', { username: email, password: db.pass })).status, 401)
     assert.equal((await call('team', { id, decision: 'approve' }, admin)).status, 200)
+    assert.equal(
+      (await (await call('registration', undefined, continuation)).json()).state,
+      'approved',
+    )
+    const activation = await call('registration', { remember: true }, continuation)
+    assert.equal((await activation.json()).state, 'signed-in')
+    assert.match(activation.headers.getSetCookie()[0], /^__Host-parkify=.*Max-Age=604800/)
+    assert.equal(await (await call('registration', { remember: true }, continuation)).json(), null)
     const result = await call('login', { username: email, password: db.pass, remember: true })
     assert.equal(result.status, 200)
     assert.match(result.headers.get('set-cookie')!, /Max-Age=604800/)

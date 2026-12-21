@@ -65,7 +65,13 @@ const server = await createServer({
               body: size ? Buffer.concat(chunks) : undefined,
             })
             const response = await handle(request, '127.0.0.1', db.apiPool, origin)
-            res.writeHead(response.status, Object.fromEntries(response.headers))
+            const responseHeaders = Object.fromEntries(response.headers) as Record<
+              string,
+              string | string[]
+            >
+            if (response.headers.has('set-cookie'))
+              responseHeaders['set-cookie'] = response.headers.getSetCookie()
+            res.writeHead(response.status, responseHeaders)
             res.end(Buffer.from(await response.arrayBuffer()))
           } catch {
             res.writeHead(500).end()

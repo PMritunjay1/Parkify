@@ -1,6 +1,6 @@
 import type { Pool } from 'pg'
 import { z } from 'zod'
-import { signup, verify, status, team } from './team'
+import { signup, verify, status, team, registration } from './team'
 import { upi } from './upi'
 import { current, login, logout, requireAdmin, throttle, touchSession } from './auth'
 import { records, activity, releaseRequest } from './operations'
@@ -19,15 +19,28 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
   const route = req.method + ' ' + pathname
   const secure = origin.startsWith('https://')
   const name = secure ? '__Host-parkify' : 'parkify-dev'
-  const token =
+  const readCookie = (cookieName: string) =>
     req.headers
       .get('cookie')
       ?.split(';')
       .map((v) => v.trim())
-      .find((v) => v.startsWith(name + '='))
-      ?.slice(name.length + 1) ?? ''
+      .find((v) => v.startsWith(cookieName + '='))
+      ?.slice(cookieName.length + 1) ?? ''
+  const token = readCookie(name)
+  const registrationName = secure ? '__Host-parkify-registration' : 'parkify-registration-dev'
+  const registrationCookie = (value: string) =>
+    headers.append(
+      'Set-Cookie',
+      registrationName +
+        '=' +
+        value +
+        '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
+        (value ? 86400 : 0) +
+        (secure ? '; Secure' : ''),
+    )
+
   function cookie(value: string, remember = false) {
-    headers.set(
+    headers.append(
       'Set-Cookie',
       name +
         '=' +
@@ -55,12 +68,39 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
       }
     } else if (req.method !== 'GET') throw new Problem(405, 'Unsupported method.')
     if (route === 'GET /api/lots') return respond(await availability(pool))
+    if (route === 'GET /api/overview')
+      return respond(
+        await transaction(pool, async (db) => {
+          await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+          const lots = await availability(db)
+          const bays = (
+            await db.query(
+              'SELECT code,kind,lot,closed,s.id IS NOT NULL busy FROM parkify.bays b LEFT JOIN parkify.stays s ON s.bay=b.code AND exited IS NULL ORDER BY lot,length(code),code',
+            )
+          ).rows
+          return { lots, bays, updated: new Date().toISOString() }
+        }),
+      )
     if (route === 'POST /api/prepare') {
       await throttle(pool, 'prepare:' + ip, 12)
       return respond(await prepare(pool, body), 201)
     }
     if (route === 'POST /api/signup') return respond(await signup(pool, body, ip))
-    if (route === 'POST /api/verify') return respond(await verify(pool, body, ip))
+    if (route === 'POST /api/verify') {
+      const result = await verify(pool, body, ip)
+      registrationCookie(result.continuation)
+      return respond({ verified: true })
+    }
+    if (route === 'GET /api/registration' || route === 'POST /api/registration') {
+      await throttle(pool, 'registration:' + ip, 30)
+      const result = await registration(pool, readCookie(registrationName), token, body)
+      if (result && 'token' in result && result.token) {
+        cookie(result.token, result.remember)
+        registrationCookie('')
+        return respond({ state: 'signed-in', user: result.user })
+      }
+      return respond(result)
+    }
     if (route === 'POST /api/status') {
       await throttle(pool, 'status:' + ip, 30)
       return respond(await status(pool, body))

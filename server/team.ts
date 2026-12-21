@@ -2,7 +2,7 @@ import { randomBytes, createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { Pool } from 'pg'
 import { Problem, transaction } from './db'
-import { hashPassword, throttle, type Actor } from './auth'
+import { hashPassword, throttle, startSession, type Actor } from './auth'
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 const limit =
   'Two managers are already active. A super admin must suspend one before another can join.'
@@ -79,13 +79,61 @@ export async function verify(pool: Pool, body: unknown, ip: string) {
   const profile = await identity('user', undefined, auth.access_token)
   if (!profile.confirmed_at || !profile.user_metadata?.binding)
     throw new Problem(403, 'Email not confirmed.')
-  const result = await pool.query(
-    `UPDATE parkify.applications SET verified=true,binding=NULL
- WHERE email=$1 AND binding=$2 AND NOT verified`,
-    [profile.email.toLowerCase(), hash(profile.user_metadata.binding)],
-  )
-  if (!result.rowCount) throw new Problem(409, 'No matching application.')
-  return { verified: true }
+  const continuation = randomBytes(32).toString('hex')
+  await transaction(pool, async (db) => {
+    const result = await db.query(
+      `UPDATE parkify.applications SET verified=true,binding=NULL
+      WHERE email=$1 AND binding=$2 AND NOT verified RETURNING id,email,role`,
+      [profile.email.toLowerCase(), hash(profile.user_metadata.binding)],
+    )
+    if (!result.rowCount) throw new Problem(409, 'No matching application.')
+    const row = result.rows[0]
+    await db.query('DELETE FROM parkify.registration_sessions WHERE expires<=now()')
+    await db.query(
+      'INSERT INTO parkify.registration_sessions(digest,application_id,email,role) VALUES($1,$2,$3,$4)',
+      [hash(continuation), row.id, row.email, row.role],
+    )
+  })
+  return { verified: true, continuation }
+}
+export async function registration(pool: Pool, continuation: string, old: string, body?: unknown) {
+  if (!proofSchema.safeParse(continuation).success) return null
+  return transaction(pool, async (db) => {
+    const {
+      rows: [request],
+    } = await db.query(
+      `SELECT r.*,a.id IS NOT NULL AS pending
+   FROM parkify.registration_sessions r LEFT JOIN parkify.applications a ON a.id=r.application_id
+   WHERE r.digest=$1 AND r.expires>now() FOR UPDATE OF r`,
+      [hash(continuation)],
+    )
+    if (!request) return null
+    const {
+      rows: [staff],
+    } = await db.query(
+      "SELECT id,username,role,enabled FROM parkify.staff WHERE email=$1 AND username='pf-'||left($2::text,8) FOR UPDATE",
+      [request.email, request.application_id],
+    )
+    const approved = !!staff?.enabled && staff.role === request.role
+    if (body === undefined)
+      return {
+        role: request.role,
+        email: request.email,
+        state: request.pending ? 'pending' : approved ? 'approved' : 'closed',
+      }
+    const { remember } = z.strictObject({ remember: z.boolean() }).parse(body)
+    if (!approved)
+      return {
+        role: request.role,
+        email: request.email,
+        state: request.pending ? 'pending' : 'closed',
+      }
+    const session = await startSession(db, staff, old, remember)
+    await db.query('DELETE FROM parkify.registration_sessions WHERE digest=$1', [
+      hash(continuation),
+    ])
+    return { state: 'signed-in', remember, ...session }
+  })
 }
 export async function status(pool: Pool, body: unknown) {
   const { proof } = z.strictObject({ proof: proofSchema }).parse(body)

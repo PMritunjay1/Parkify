@@ -1,5 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { Problem, transaction, audit } from './db'
 import type { User } from '../shared/parking'
 
@@ -49,28 +49,35 @@ export async function login(
   const key = await derive(password, salt)
   if (!timingSafeEqual(key, Buffer.from(stored, 'hex')) || !row?.enabled)
     throw new Problem(401, 'Incorrect username or password.')
-  const token = randomBytes(32).toString('hex')
-  const role = await transaction(pool, async (db) => {
+  return transaction(pool, async (db) => {
     const check = await db.query(
       'SELECT id,role FROM parkify.staff WHERE id=$1 AND password_hash=$2 AND enabled FOR UPDATE',
       [row.id, row.password_hash],
     )
     if (!check.rowCount) throw new Problem(401, 'Sign in again.')
-    await db.query('DELETE FROM parkify.sessions WHERE digest=$1', [digest(old)])
-    await db.query('INSERT INTO parkify.sessions(digest,staff_id,remembered) VALUES($1,$2,$3)', [
-      digest(token),
-      row.id,
+    return startSession(
+      db,
+      { id: row.id, username: row.username, role: check.rows[0].role },
+      old,
       remember,
-    ])
-    await db.query(
-      `DELETE FROM parkify.sessions WHERE staff_id=$1 AND digest NOT IN
-      (SELECT digest FROM parkify.sessions WHERE staff_id=$1 ORDER BY created_at DESC,digest LIMIT 5)`,
-      [row.id],
     )
-    await audit(db, row.id, 'login', row.id)
-    return check.rows[0].role as User['role']
   })
-  return { token, user: { username: row.username, role } }
+}
+export async function startSession(db: PoolClient, user: Actor, old: string, remember: boolean) {
+  const token = randomBytes(32).toString('hex')
+  await db.query('DELETE FROM parkify.sessions WHERE digest=$1', [digest(old)])
+  await db.query('INSERT INTO parkify.sessions(digest,staff_id,remembered) VALUES($1,$2,$3)', [
+    digest(token),
+    user.id,
+    remember,
+  ])
+  await db.query(
+    `DELETE FROM parkify.sessions WHERE staff_id=$1 AND digest NOT IN
+      (SELECT digest FROM parkify.sessions WHERE staff_id=$1 ORDER BY created_at DESC,digest LIMIT 5)`,
+    [user.id],
+  )
+  await audit(db, user.id, 'login', user.id)
+  return { token, user: { username: user.username, role: user.role } }
 }
 export async function current(pool: Pool, token: string): Promise<Actor | null> {
   if (!/^[a-f0-9]{64}$/.test(token)) return null
