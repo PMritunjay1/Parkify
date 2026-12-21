@@ -30,6 +30,7 @@ CREATE TABLE parkify.bays (
 );
 CREATE TABLE parkify.stays (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  legacy_id integer UNIQUE,
   plate text NOT NULL,
   bay text NOT NULL REFERENCES parkify.bays,
   admitted_by uuid NOT NULL REFERENCES parkify.staff,

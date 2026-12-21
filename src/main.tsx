@@ -1,4 +1,4 @@
-﻿import { useState, useCallback, useEffect, Component, type ReactNode } from 'react'
+import { useState, useCallback, useEffect, Component, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LockKeyhole, LogOut } from 'lucide-react'
 import '@fontsource-variable/manrope/index.css'
@@ -96,6 +96,12 @@ function App() {
     }
   }, [])
   useEffect(() => {
+    try {
+      localStorage.removeItem('accessToken')
+      localStorage.removeItem('userRole')
+    } catch {
+      /* Storage may be unavailable in private browsing. */
+    }
     void refresh()
     void api<User | null>('session')
       .then(setUser)

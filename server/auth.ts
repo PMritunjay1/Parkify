@@ -36,7 +36,10 @@ export async function login(pool: Pool, username: string, password: string, old:
   const {
     rows: [row],
   } = await pool.query('SELECT * FROM parkify.staff WHERE username=$1', [username])
-  const [salt, stored] = row?.password_hash.split(':') ?? ['missing', '00'.repeat(64)]
+  const [salt, stored] = (row?.enabled ? row.password_hash : undefined)?.split(':') ?? [
+    'missing',
+    '00'.repeat(64),
+  ]
   const key = await derive(password, salt)
   if (!timingSafeEqual(key, Buffer.from(stored, 'hex')) || !row?.enabled)
     throw new Problem(401, 'Incorrect username or password.')

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from '../server/api'
@@ -33,6 +34,39 @@ before(async () => {
 })
 after(async () => {
   await db?.stop()
+})
+test('migration rejects drift and preserves old ticket identity and UTC time', async () => {
+  const sql = await readFile('db/import-open.sql', 'utf8')
+  const client = await db.pool.connect()
+  try {
+    await client.query(`BEGIN;
+ DELETE FROM parkify.bays;
+ CREATE TABLE public."ParkingLot"(lot_id int,name text);
+ CREATE TABLE public."ParkingSpot"(lot_id int,spot_id int,spot_number text,spot_size text,status text);
+ CREATE TABLE public."Vehicle"(vehicle_id int,vehicle_number text,vehicle_type text);
+ CREATE TABLE public."Ticket"(ticket_id int,vehicle_id int,spot_id int,entry_time timestamp,exit_time timestamp,status text);
+ CREATE TABLE public."Payment"(ticket_id int);
+ INSERT INTO public."ParkingLot" VALUES (1,'Main');
+ INSERT INTO public."ParkingSpot" VALUES(1,42,'A42','Compact','available');
+ INSERT INTO public."Vehicle" VALUES(9,'dl 01-ab0000','Compact');
+ INSERT INTO public."Ticket" VALUES(815,9,42,'2025-01-01',null,'active');
+ SAVEPOINT before_import`)
+    await assert.rejects(client.query(sql), /Reconcile source inventory/)
+    await client.query(
+      `ROLLBACK TO before_import; UPDATE public."ParkingSpot" SET status='occupied'`,
+    )
+    await client.query(sql)
+    const {
+      rows: [row],
+    } = await client.query('SELECT * FROM parkify.stays WHERE legacy_id=815')
+    assert.equal(row.plate, 'DL01AB0000')
+    assert.equal(row.entered.toISOString(), '2025-01-01T00:00:00.000Z')
+    assert.equal(row.bay, 'A42')
+    await assert.rejects(client.query(sql), /Target must have empty/)
+  } finally {
+    await client.query('ROLLBACK')
+    client.release()
+  }
 })
 test('fee boundaries and projected utilization', () => {
   assert.deepEqual(

@@ -120,10 +120,15 @@ export async function settle(pool: Pool, user: Actor, body: unknown) {
 export async function lookup(pool: Pool, body: unknown) {
   const { query } = z.strictObject({ query: z.string().trim().max(40) }).parse(body)
   const id = z.uuid().safeParse(query)
-  const { rows } = await pool.query(
-    selectStay + (id.success ? ' WHERE s.id=$1' : ' WHERE plate=$1 ORDER BY entered DESC LIMIT 10'),
-    [id.success ? id.data : plate.parse(query)],
-  )
+  const legacy = /^[0-9]{1,10}$/.test(query) && Number(query) <= 2147483647
+  const filter = id.success
+    ? ' WHERE s.id=$1'
+    : legacy
+      ? ' WHERE legacy_id=$1'
+      : ' WHERE plate=$1 ORDER BY entered DESC LIMIT 10'
+  const { rows } = await pool.query(selectStay + filter, [
+    id.success || legacy ? query : plate.parse(query),
+  ])
   if (!rows.length) throw new Problem(404, 'No tickets found.')
   return rows.map(price)
 }

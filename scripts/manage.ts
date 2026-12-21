@@ -9,11 +9,16 @@ try {
     await transaction(pool, async (db) => {
       await db.query(await readFile('db/001_core.sql', 'utf8'))
     })
+  } else if (action === 'import-open') {
+    await transaction(pool, async (db) => {
+      await db.query(await readFile('db/import-open.sql', 'utf8'))
+    })
   } else if (action === 'staff') {
     const username = z
       .string()
       .regex(/^[a-z0-9._-]{3,48}$/)
       .parse(name)
+    if (username === 'legacy-import') throw new Error('Reserved migration identity')
     const permission = z.enum(['operator', 'admin']).parse(role)
     const password = process.env.STAFF_PASSWORD
     if (!password || password.length < 15 || password.length > 128)
@@ -31,7 +36,7 @@ try {
     await pool.query(
       "DELETE FROM parkify.limits WHERE expires_at<now(); DELETE FROM parkify.sessions WHERE touched_at<=now()-interval '30 minutes' OR created_at<=now()-interval '8 hours'",
     )
-  } else throw new Error('Use migrate, staff <username> <role> or cleanup')
+  } else throw new Error('Use migrate, import-open, staff <username> <role> or cleanup')
 } finally {
   await pool.end()
 }
