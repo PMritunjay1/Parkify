@@ -382,3 +382,9 @@ small,
     min-height: 44px;
   }
 }
+.panel .opening[role='status'] {
+  color: #fff;
+}
+.lane + .panel {
+  margin-top: 16px;
+}

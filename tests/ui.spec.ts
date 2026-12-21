@@ -178,6 +178,7 @@ test('on-device OCR and camera scan of the issued QR, no replay', async ({ page 
   await expect(page.getByText(/Total due/)).toBeVisible({ timeout: 10000 })
   await page.getByText(/release bay/).click()
   await expect(page.getByText(/Barrier opening/)).toBeVisible()
+  await expect(page.locator('.opening')).toHaveCSS('color', 'rgb(255, 255, 255)')
   await page.getByText('Next vehicle').click()
   await expect(page.getByText(/Barrier remains closed/)).toBeVisible()
 })
