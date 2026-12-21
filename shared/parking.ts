@@ -6,7 +6,15 @@ export type User = {
   role: 'admin' | 'operator' | 'manager' | 'records' | 'kiosk'
 }
 export type Lot = { lot: string; kind: Kind; free: number; total: number }
-export type Bay = { code: string; lot: string; kind: Kind; closed: boolean; busy: boolean }
+export type Bay = {
+  code: string
+  lot: string
+  kind: Kind
+  closed: boolean
+  busy: boolean
+  plate?: string
+  entered?: string
+}
 export type Stay = {
   id: string
   plate: string

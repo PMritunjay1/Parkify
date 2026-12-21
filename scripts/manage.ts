@@ -33,7 +33,7 @@ try {
     })
   } else if (action === 'cleanup') {
     await pool.query(
-      "DELETE FROM parkify.limits WHERE expires_at<now(); DELETE FROM parkify.sessions WHERE touched_at<=now()-interval '30 minutes' OR created_at<=now()-interval '8 hours'",
+      "DELETE FROM parkify.limits WHERE expires_at<now(); DELETE FROM parkify.sessions WHERE touched_at<=now()-(CASE WHEN remembered THEN interval '12 hours' ELSE interval '30 minutes' END) OR created_at<=now()-(CASE WHEN remembered THEN interval '7 days' ELSE interval '8 hours' END)",
     )
   } else throw new Error('Use migrate, import-open, staff <username> <role> or cleanup')
 } finally {

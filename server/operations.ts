@@ -3,8 +3,9 @@ import type { Pool } from 'pg'
 import { Problem, transaction, audit } from './db'
 import type { Actor } from './auth'
 export async function records(pool: Pool, body: unknown) {
-  const { term, state, offset, day } = z
+  const { term, state, offset, day, sort } = z
     .strictObject({
+      sort: z.enum(['recent', 'oldest', 'plate', 'amount']).default('recent'),
       term: z.string().trim().max(40),
       state: z.enum(['all', 'active', 'paid']),
       offset: z.int().min(0).max(100000),
@@ -16,7 +17,7 @@ export async function records(pool: Pool, body: unknown) {
  WHERE ($1='' OR position($1 in plate)>0 OR id::text=$2 OR legacy_id::text=$2 OR bay=$1)
  AND ($3='all' OR (exited IS NULL)=($3='active'))
  AND ($4='' OR (entered AT TIME ZONE 'Asia/Kolkata')::date=nullif($4,'')::date)
- ORDER BY entered DESC,id LIMIT 26 OFFSET $5`,
+ ORDER BY ${{ recent: 'entered DESC', oldest: 'entered ASC', plate: 'plate ASC', amount: 'received DESC NULLS LAST' }[sort]},id LIMIT 26 OFFSET $5`,
     [term.toUpperCase().replace(/[ -]/g, ''), term.toLowerCase(), state, day, offset],
   )
   return { items: rows.slice(0, 25), more: rows.length > 25 }

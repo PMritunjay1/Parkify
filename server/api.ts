@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { signup, verify, status, team } from './team'
 import { upi } from './upi'
 import { current, login, logout, requireAdmin, throttle } from './auth'
 import { records, activity, releaseRequest } from './operations'
@@ -25,14 +26,14 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
       .map((v) => v.trim())
       .find((v) => v.startsWith(name + '='))
       ?.slice(name.length + 1) ?? ''
-  function cookie(value: string) {
+  function cookie(value: string, remember = false) {
     headers.set(
       'Set-Cookie',
       name +
         '=' +
         value +
-        '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
-        (value ? 28800 : 0) +
+        '; Path=/; HttpOnly; SameSite=Strict' +
+        (!value ? '; Max-Age=0' : remember ? '; Max-Age=604800' : '') +
         (secure ? '; Secure' : ''),
     )
   }
@@ -58,20 +59,31 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
       await throttle(pool, 'prepare:' + ip, 12)
       return respond(await prepare(pool, body), 201)
     }
+    if (route === 'POST /api/signup') return respond(await signup(pool, body, ip))
+    if (route === 'POST /api/verify') return respond(await verify(pool, body, ip))
+    if (route === 'POST /api/status') {
+      await throttle(pool, 'status:' + ip, 30)
+      return respond(await status(pool, body))
+    }
+    if (route === 'GET /api/map')
+      return respond(
+        (
+          await pool.query(
+            `SELECT code,kind,lot,closed,s.id IS NOT NULL busy FROM parkify.bays b LEFT JOIN parkify.stays s ON s.bay=b.code AND exited IS NULL ORDER BY lot,length(code),code`,
+          )
+        ).rows,
+      )
     if (route === 'POST /api/login') {
       await throttle(pool, 'login:' + ip, 12)
       const data = z
         .strictObject({
-          username: z
-            .string()
-            .trim()
-            .toLowerCase()
-            .regex(/^[a-z0-9._-]{3,48}$/),
+          username: z.string().trim().toLowerCase().min(3).max(254),
+          remember: z.boolean().default(false),
           password: z.string().min(1).max(128),
         })
         .parse(body)
-      const result = await login(pool, data.username, data.password, token)
-      cookie(result.token)
+      const result = await login(pool, data.username, data.password, token, data.remember)
+      cookie(result.token, data.remember)
       return respond(result.user)
     }
     if (route === 'POST /api/logout') {
@@ -99,11 +111,22 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
       return respond(user ? { role: user.role, username: user.username } : null)
     if (!user) throw new Problem(401, 'Please sign in to continue.')
     await throttle(pool, 'staff:' + user.id, 90)
+    if (route === 'GET /api/team') return respond(await team(pool, user))
+    if (route === 'POST /api/team') return respond(await team(pool, user, body))
+    const supervisor = ['admin', 'manager'].includes(user.role)
+    if (route === 'GET /api/bays' && supervisor)
+      return respond(
+        (
+          await pool.query(
+            `SELECT code,kind,lot,closed,s.id IS NOT NULL busy,s.plate,s.entered FROM parkify.bays b LEFT JOIN parkify.stays s ON s.bay=b.code AND exited IS NULL ORDER BY lot,length(code),code`,
+          )
+        ).rows,
+      )
     if (route === 'POST /api/records' && ['admin', 'records'].includes(user.role))
       return respond(await records(pool, body))
     if (route === 'POST /api/release' && user.role === 'admin')
       return respond(await releaseRequest(pool, user, body))
-    if (route === 'GET /api/activity' && user.role === 'admin') return respond(await activity(pool))
+    if (route === 'GET /api/activity' && supervisor) return respond(await activity(pool))
     if (user.role === 'records' || (user.role === 'manager' && route !== 'GET /api/report'))
       throw new Problem(403, 'Access restricted.')
     if (route === 'POST /api/upi') return respond(await upi(pool, user, body))
@@ -116,19 +139,15 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
     if (route === 'POST /api/lookup') return respond(await lookup(pool, body))
     if (route === 'POST /api/exit') return respond(await settle(pool, user, body))
     if (route !== 'GET /api/report' || user.role !== 'manager') requireAdmin(user)
-    if (route === 'GET /api/bays')
-      return respond(
-        (
-          await pool.query(`SELECT code,kind,lot,closed,s.id IS NOT NULL busy FROM parkify.bays b
- LEFT JOIN parkify.stays s ON s.bay=b.code AND exited IS NULL ORDER BY lot,length(code),code`)
-        ).rows,
-      )
+
     if (route === 'POST /api/bays') return respond(await changeBay(pool, user, body))
-    if (route === 'GET /api/report')
+    if (route === 'GET /api/report') {
+      const end = z.iso.date().nullable().parse(new URL(req.url).searchParams.get('end'))
       return respond(
         (
-          await pool.query(`WITH days AS (
- SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date - n AS d FROM generate_series(0,6) AS n
+          await pool.query(
+            `WITH days AS (
+ SELECT least($1::date,(now() AT TIME ZONE 'Asia/Kolkata')::date) - n AS d FROM generate_series(0,6) AS n
  ), bounds AS (SELECT d, d::timestamp AT TIME ZONE 'Asia/Kolkata' AS start_at,
  (d+1)::timestamp AT TIME ZONE 'Asia/Kolkata' AS end_at FROM days)
  SELECT to_char(d,'YYYY-MM-DD') AS day,
@@ -136,9 +155,12 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
  (SELECT count(*)::int FROM parkify.stays WHERE exited>=start_at AND exited<end_at) exits,
  (SELECT count(*)::int FROM parkify.stays WHERE entered<least(end_at,now()) AND (exited IS NULL OR exited>=least(end_at,now()))) occupied,
  (SELECT coalesce(sum(received),0)::float8 FROM parkify.stays WHERE exited>=start_at AND exited<end_at) cash
- FROM bounds ORDER BY d DESC`)
+ FROM bounds ORDER BY d DESC`,
+            [end],
+          )
         ).rows,
       )
+    }
     if (route === 'GET /api/messages')
       return respond(
         (

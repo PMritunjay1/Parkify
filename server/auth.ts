@@ -31,11 +31,17 @@ export async function throttle(pool: Pool, key: string, max: number) {
   )
   if (rows[0].hits > max) throw new Problem(429, 'Too many attempts. Try again in one minute.')
 }
-export async function login(pool: Pool, username: string, password: string, old: string) {
+export async function login(
+  pool: Pool,
+  username: string,
+  password: string,
+  old: string,
+  remember = false,
+) {
   await throttle(pool, 'account:' + username, 8)
   const {
     rows: [row],
-  } = await pool.query('SELECT * FROM parkify.staff WHERE username=$1', [username])
+  } = await pool.query('SELECT * FROM parkify.staff WHERE username=$1 OR email=$1', [username])
   const [salt, stored] = (row?.enabled ? row.password_hash : undefined)?.split(':') ?? [
     'missing',
     '00'.repeat(64),
@@ -51,18 +57,19 @@ export async function login(pool: Pool, username: string, password: string, old:
     )
     if (!check.rowCount) throw new Problem(401, 'Sign in again.')
     await db.query('DELETE FROM parkify.sessions WHERE digest=$1', [digest(old)])
-    await db.query('INSERT INTO parkify.sessions(digest,staff_id) VALUES($1,$2)', [
+    await db.query('INSERT INTO parkify.sessions(digest,staff_id,remembered) VALUES($1,$2,$3)', [
       digest(token),
       row.id,
+      remember,
     ])
     await audit(db, row.id, 'login', row.id)
   })
-  return { token, user: { username, role: row.role } }
+  return { token, user: { username: row.username, role: row.role } }
 }
 export async function current(pool: Pool, token: string, touch: boolean): Promise<Actor | null> {
   if (!/^[a-f0-9]{64}$/.test(token)) return null
   const filter = `s.staff_id=u.id AND u.enabled AND s.digest=$1
- AND s.touched_at>now()-interval '30 minutes' AND s.created_at>now()-interval '8 hours'`
+ AND s.touched_at>now()-(CASE WHEN remembered THEN interval '12 hours' ELSE interval '30 minutes' END) AND s.created_at>now()-(CASE WHEN remembered THEN interval '7 days' ELSE interval '8 hours' END)`
   const query = touch
     ? `UPDATE parkify.sessions s SET touched_at=now() FROM parkify.staff u WHERE ${filter}
  RETURNING u.id,u.username,u.role`

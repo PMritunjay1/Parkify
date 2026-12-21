@@ -25,7 +25,7 @@ async function signIn(username: string) {
   const r = await call('login', { username, password: db.pass })
   assert.equal(r.status, 200)
   const header = r.headers.get('set-cookie')!
-  assert.match(header, /^__Host-parkify=.*HttpOnly; SameSite=Strict; Max-Age=28800; Secure/)
+  assert.match(header, /^__Host-parkify=.*HttpOnly; SameSite=Strict; Secure/)
   return header.split(';')[0]
 }
 let admin: string, operator: string
@@ -350,6 +350,70 @@ test('express scanning is idempotent and isolated by role', async () => {
   assert.equal((await (await call('release', { id: a.id }, admin)).json()).simulated, true)
   await db.pool.query("UPDATE parkify.passes SET expires=now()-interval '1 minute'")
   assert.equal((await call('entry', { pass }, operator)).status, 410)
+})
+test('map redaction, email verification, approval scope, manager seats and suspension', async () => {
+  const original = global.fetch,
+    env = process.env
+  process.env = { ...env, APP_ORIGIN: 'https://example.test' }
+  let binding = ''
+  global.fetch = async (url, init) => {
+    if (String(url).endsWith('signup')) {
+      binding = JSON.parse(String(init?.body)).data.binding
+      return Response.json({})
+    }
+    if (String(url).endsWith('verify'))
+      return Response.json({
+        access_token: JSON.parse(String(init?.body)).token === 'verified' ? 'token' : null,
+      })
+    return Response.json({
+      confirmed_at: new Date(),
+      email: 'supervisor@example.org',
+      user_metadata: { binding },
+    })
+  }
+  try {
+    const manager = await signIn('manager')
+    const bays = await (await call('map')).json()
+    assert.equal(bays.length, 300)
+    assert.ok(!bays.some((b: object) => 'plate' in b || 'entered' in b))
+    assert.ok(
+      (await (await call('bays', undefined, manager)).json()).some(
+        (b: { plate: string }) => b.plate,
+      ),
+    )
+    const email = 'supervisor@example.org'
+    const data = { email, role: 'manager', password: db.pass }
+    const { proof } = await (await call('signup', data)).json()
+    assert.ok(proof)
+    assert.equal((await call('verify', { token: 'invalid-link' })).status, 400)
+    assert.equal((await call('verify', { token: 'verified' })).status, 200)
+    const members = await (await call('team', undefined, admin)).json()
+    const id = members.find((m: { email: string }) => m.email === email).id
+    assert.equal((await call('team', { id, decision: 'approve' }, manager)).status, 403)
+    assert.equal((await call('login', { username: email, password: db.pass })).status, 401)
+    assert.equal((await call('team', { id, decision: 'approve' }, admin)).status, 200)
+    const result = await call('login', { username: email, password: db.pass, remember: true })
+    assert.equal(result.status, 200)
+    assert.match(result.headers.get('set-cookie')!, /Max-Age=604800/)
+    assert.equal((await call('signup', { ...data, email: 'third@example.org' })).status, 409)
+    await assert.rejects(
+      db.pool.query(
+        "INSERT INTO parkify.staff(username,password_hash,role) VALUES('third','hash','manager')",
+      ),
+    )
+    const team = await (await call('team', undefined, admin)).json()
+    const account = team.find((m: { email: string }) => m.email === email)
+    assert.equal((await call('team', { id: account.id, decision: 'suspend' }, admin)).status, 200)
+    assert.equal(
+      await (
+        await call('session', undefined, result.headers.get('set-cookie')!.split(';')[0])
+      ).json(),
+      null,
+    )
+  } finally {
+    global.fetch = original
+    process.env = env
+  }
 })
 test('logout, role changes, idle timeout and absolute timeout take effect server-side', async () => {
   const extra = await signIn('admin')
