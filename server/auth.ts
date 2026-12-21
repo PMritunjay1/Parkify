@@ -42,17 +42,17 @@ export async function login(
   const {
     rows: [row],
   } = await pool.query('SELECT * FROM parkify.staff WHERE username=$1 OR email=$1', [username])
-  const [salt, stored] = (row?.enabled ? row.password_hash : undefined)?.split(':') ?? [
-    'missing',
-    '00'.repeat(64),
-  ]
+  const [salt, stored] = (row?.enabled && /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(row.password_hash)
+    ? row.password_hash
+    : undefined
+  )?.split(':') ?? ['missing', '00'.repeat(64)]
   const key = await derive(password, salt)
   if (!timingSafeEqual(key, Buffer.from(stored, 'hex')) || !row?.enabled)
     throw new Problem(401, 'Incorrect username or password.')
   const token = randomBytes(32).toString('hex')
-  await transaction(pool, async (db) => {
+  const role = await transaction(pool, async (db) => {
     const check = await db.query(
-      'SELECT id FROM parkify.staff WHERE id=$1 AND password_hash=$2 AND enabled FOR UPDATE',
+      'SELECT id,role FROM parkify.staff WHERE id=$1 AND password_hash=$2 AND enabled FOR UPDATE',
       [row.id, row.password_hash],
     )
     if (!check.rowCount) throw new Problem(401, 'Sign in again.')
@@ -62,20 +62,29 @@ export async function login(
       row.id,
       remember,
     ])
+    await db.query(
+      `DELETE FROM parkify.sessions WHERE staff_id=$1 AND digest NOT IN
+      (SELECT digest FROM parkify.sessions WHERE staff_id=$1 ORDER BY created_at DESC,digest LIMIT 5)`,
+      [row.id],
+    )
     await audit(db, row.id, 'login', row.id)
+    return check.rows[0].role as User['role']
   })
-  return { token, user: { username: row.username, role: row.role } }
+  return { token, user: { username: row.username, role } }
 }
-export async function current(pool: Pool, token: string, touch: boolean): Promise<Actor | null> {
+export async function current(pool: Pool, token: string): Promise<Actor | null> {
   if (!/^[a-f0-9]{64}$/.test(token)) return null
   const filter = `s.staff_id=u.id AND u.enabled AND s.digest=$1
  AND s.touched_at>now()-(CASE WHEN remembered THEN interval '12 hours' ELSE interval '30 minutes' END) AND s.created_at>now()-(CASE WHEN remembered THEN interval '7 days' ELSE interval '8 hours' END)`
-  const query = touch
-    ? `UPDATE parkify.sessions s SET touched_at=now() FROM parkify.staff u WHERE ${filter}
- RETURNING u.id,u.username,u.role`
-    : `SELECT u.id,u.username,u.role FROM parkify.sessions s, parkify.staff u WHERE ${filter}`
+  const query = `SELECT u.id,u.username,u.role FROM parkify.sessions s, parkify.staff u WHERE ${filter}`
   const { rows } = await pool.query(query, [digest(token)])
   return rows[0] ?? null
+}
+export async function touchSession(pool: Pool, token: string) {
+  await pool.query(
+    "UPDATE parkify.sessions SET touched_at=now() WHERE digest=$1 AND touched_at<now()-interval '1 minute'",
+    [digest(token)],
+  )
 }
 export async function logout(pool: Pool, token: string) {
   await pool.query('DELETE FROM parkify.sessions WHERE digest=$1', [digest(token)])

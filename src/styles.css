@@ -845,6 +845,7 @@ nav {
   gap: 1px;
 }
 .nav {
+  text-decoration: none;
   font-weight: 700;
 }
 @media (max-width: 1070px) {

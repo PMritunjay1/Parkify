@@ -1,4 +1,5 @@
 import { createServer } from 'vite'
+import { legacy, resolvePage, routes } from '../shared/routes'
 import { handle } from '../server/api'
 import { localDatabase } from './local'
 const origin = 'http://127.0.0.1:5173'
@@ -18,14 +19,35 @@ const server = await createServer({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.db'] },
+    fs: {
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem}',
+        '**/.git/**',
+        '**/*.db',
+        '**/.local/**',
+        '**/*.dpapi',
+        '**/.netlify/**',
+      ],
+    },
   },
   plugins: [
     {
       name: 'local-api',
       configureServer(vite) {
         vite.middlewares.use(async (req, res, next) => {
-          if (!req.url?.startsWith('/api/')) return next()
+          if (!req.url?.startsWith('/api/')) {
+            const url = new URL(req.url || '/', origin)
+            const page = resolvePage(url.pathname)
+            if (page && url.pathname !== routes[page]) {
+              res.writeHead(301, { Location: routes[page] + url.search })
+              res.end()
+              return
+            }
+            if (page) req.url = legacy[page] + url.search
+            return next()
+          }
           try {
             const chunks: Buffer[] = []
             let size = 0

@@ -24,7 +24,7 @@ export function ConfirmEmail({ token }: { token: string }) {
     <section className="panel">
       <h1>Staff verification</h1>
       <p role="status">{result}</p>
-      <a href="/login.html">Staff sign in</a>
+      <a href="/login">Staff sign in</a>
     </section>
   )
 }

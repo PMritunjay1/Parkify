@@ -8,29 +8,24 @@ import { Availability } from './Availability'
 import { Express, Records, Reports } from './Operations'
 import { lazy, Suspense } from 'react'
 import { Staff, Team, roleNames, ConfirmEmail } from './Staff'
+import { HelpInbox } from './Help'
 import { ParkingMap } from './Map'
 const Gate = lazy(() => import('./Gate').then((m) => ({ default: m.Gate })))
 import { Admin } from './Admin'
 import { api, message } from './client'
 import type { User, Kind, AvailabilityRow } from '../shared/parking'
-const routes = {
-  lots: 'index',
-  login: 'login',
-  gate: 'entry_gate',
-  exit: 'exit_gate',
-  admin: 'admin_dashboard',
-  records: 'records_search',
-  reports: 'reports_page',
-  express: 'express',
-  contact: 'contact',
-}
-type Page = keyof typeof routes
-const path = (page: Page) => (page === 'lots' ? '/' : '/' + routes[page] + '.html')
-const page =
-  (Object.keys(routes) as Page[]).find(
-    (p) => routes[p] === location.pathname.slice(1).replace(/\.html$/, ''),
-  ) ?? 'lots'
+import { routes, resolvePage, isPublic, type Page } from '../shared/routes'
+const page = resolvePage(location.pathname)
+const path = (target: Page) => routes[target]
 const go = (target: Page) => location.assign(path(target))
+const requestedPath = new URLSearchParams(location.search).get('next')
+const requestedPage = requestedPath ? resolvePage(requestedPath) : undefined
+const returnPage = requestedPage && !isPublic(requestedPage) ? requestedPage : undefined
+const signInPath = (target?: Page) =>
+  routes.login + (target && !isPublic(target) ? '?next=' + encodeURIComponent(path(target)) : '')
+if (page && location.pathname !== path(page))
+  history.replaceState(null, '', path(page) + location.search + location.hash)
+
 const home: Record<User['role'], Page> = {
   admin: 'admin',
   manager: 'reports',
@@ -42,7 +37,8 @@ function allowed(user: User, target: Page) {
   return (
     user.role === 'admin' ||
     target === home[user.role] ||
-    (target === 'exit' && ['operator', 'kiosk'].includes(user.role))
+    (target === 'exit' && ['operator', 'kiosk'].includes(user.role)) ||
+    (target === 'records' && user.role === 'manager')
   )
 }
 function Contact() {
@@ -87,6 +83,21 @@ function Contact() {
 }
 function App() {
   const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!page || isPublic(page)) return
+    const hide = (event: PageTransitionEvent) => {
+      if (event.persisted) document.body.hidden = true
+    }
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload()
+    }
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', restore)
+    return () => {
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', restore)
+    }
+  }, [])
   const [kind, choose] = useState<Kind>('Compact')
   const [lots, setLots] = useState<AvailabilityRow[]>([])
   const [updated, setUpdated] = useState<Date | null>(null)
@@ -94,6 +105,7 @@ function App() {
   const [notice, setNotice] = useState('')
   const [user, setUser] = useState<User | null>(null)
   const sequence = useRef(0)
+  const leaving = useRef(false)
   const refresh = useCallback(async () => {
     const attempt = ++sequence.current
     try {
@@ -135,9 +147,9 @@ function App() {
   }, [refresh, page])
   useEffect(() => {
     const expired = () => {
-      setUser(null)
-      go('login')
-      setNotice('Your session ended. Please sign in again.')
+      if (leaving.current) return
+      leaving.current = true
+      location.replace(signInPath(page))
     }
     window.addEventListener('expired', expired)
     let mounted = true
@@ -150,8 +162,9 @@ function App() {
           (!current || current.username !== user.username || current.role !== user.role)
         )
           expired()
+        else if (mounted) setNotice('')
       } catch {
-        if (mounted) expired()
+        if (mounted) setNotice('Unable to check your session. Retrying when connected.')
       }
     }
     const timer = user ? setInterval(verify, 60000) : undefined
@@ -163,14 +176,16 @@ function App() {
       window.removeEventListener('expired', expired)
     }
   }, [user])
+  useEffect(() => {
+    if (!ready || !page) return
+    if (!user && !isPublic(page) && !notice) location.replace(signInPath(page))
+    if (user && page === 'login')
+      location.replace(path(returnPage && allowed(user, returnPage) ? returnPage : home[user.role]))
+  }, [ready, user, notice])
   const nav = (target: Page, label: string) => (
-    <button
-      className="nav"
-      aria-current={page === target ? 'page' : undefined}
-      onClick={() => go(target)}
-    >
+    <a className="nav" aria-current={page === target ? 'page' : undefined} href={path(target)}>
       {label}
-    </button>
+    </a>
   )
   return (
     <>
@@ -194,12 +209,13 @@ function App() {
             <button
               className="outline"
               onClick={async () => {
+                if (leaving.current) return
+                leaving.current = true
                 try {
                   await api('logout', {})
-                  setUser(null)
-                  setNotice('')
-                  go('lots')
+                  location.replace('/')
                 } catch (e) {
+                  leaving.current = false
                   setNotice(message(e))
                 }
               }}
@@ -222,15 +238,34 @@ function App() {
           {page === 'lots' && <Availability {...{ lots, kind, choose, updated, refresh, error }} />}
           {page === 'lots' && <ParkingMap />}
           {page === 'express' && <Express />}
-          {ready &&
-            user &&
-            !['login', 'lots', 'express', 'contact'].includes(page) &&
-            !allowed(user, page) && <p role="alert">This account cannot access that page.</p>}
-          {page === 'contact' && <Contact />}
-          {(page === 'login' ||
-            (ready && !user && !['lots', 'express', 'contact'].includes(page))) && (
-            <Staff done={(u) => go(page !== 'login' && allowed(u, page) ? page : home[u.role])} />
+          {!page && (
+            <section className="panel">
+              <h1>Page not found</h1>
+              <a href="/">Return to availability</a>
+            </section>
           )}
+          {ready && user && page && !isPublic(page) && !allowed(user, page) && (
+            <section className="panel">
+              <h1>Access denied</h1>
+              <p>Your account cannot access this page.</p>
+              <a href={path(home[user.role])}>Open your dashboard</a>
+            </section>
+          )}
+          {page && !isPublic(page) && !ready && <p role="status">Checking your session…</p>}
+          {page && !isPublic(page) && ready && !user && notice && (
+            <a href={signInPath(page)}>Sign in</a>
+          )}
+          {page === 'contact' && <Contact />}
+          {page === 'login' && ready && !user && (
+            <Staff
+              done={(u) =>
+                location.replace(
+                  path(returnPage && allowed(u, returnPage) ? returnPage : home[u.role]),
+                )
+              }
+            />
+          )}
+          {page === 'login' && !ready && <p role="status">Checking your session…</p>}
 
           {(page === 'gate' || page === 'exit') && user && allowed(user, page) && (
             <Gate
@@ -239,6 +274,9 @@ function App() {
               admin={user.role === 'admin'}
             />
           )}
+          {(page === 'gate' || page === 'exit') &&
+            user &&
+            ['admin', 'operator'].includes(user.role) && <HelpInbox />}
           {page === 'records' && user && allowed(user, page) && (
             <Records admin={user.role === 'admin'} />
           )}
@@ -249,6 +287,7 @@ function App() {
                 <>
                   <Team admin={false} />
                   <ParkingMap staff />
+                  <HelpInbox />
                 </>
               )}
             </>
@@ -256,6 +295,7 @@ function App() {
           {page === 'admin' && user?.role === 'admin' && (
             <>
               <Team admin />
+              <HelpInbox />
               <Admin refresh={refresh} />
             </>
           )}

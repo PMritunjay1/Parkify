@@ -67,10 +67,10 @@ export function Availability({
               'Checking campus capacity…'
             )}
           </p>
-          <a className="fast" href="/entry_gate.html">
+          <a className="fast" href="/entry">
             Generate ticket →
           </a>{' '}
-          <a className="fast" href="/express.html">
+          <a className="fast" href="/express">
             Get express QR pass →
           </a>
         </div>
