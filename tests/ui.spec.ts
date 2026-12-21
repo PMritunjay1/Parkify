@@ -24,7 +24,7 @@ test('availability and simulated outage', async ({ page }) => {
   await expect(page.getByLabel('Estimated parking fee')).toHaveText('₹37')
   await page.getByLabel('Estimated stay hours').selectOption('3')
   await expect(page.getByLabel('Estimated parking fee')).toHaveText('₹49')
-  await expect(page.locator('.spaces button')).toHaveCount(100)
+  await expect(page.locator('.spaces button')).toHaveCount(30)
   await page.locator('.spaces .Occupied').first().click()
   await expect(page.locator('.bayInfo')).not.toContainText('Entered')
   await page.screenshot({ path: 'test-results/desktop.png', fullPage: true })
@@ -44,7 +44,7 @@ test('availability and simulated outage', async ({ page }) => {
   await expect(page.getByText(/motorcycle spaces available/)).toBeVisible()
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375)
   await page.screenshot({ path: 'test-results/mobile.png', fullPage: true })
-  await page.route('**/api/lots', (route) => route.abort())
+  await page.route('**/api/overview', (route) => route.abort())
   await page.getByRole('button', { name: /Updated/ }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.locator('.cards')).toHaveCount(0)
@@ -94,8 +94,12 @@ test('express pass, dedicated pages and manager reporting', async ({ page }) => 
   await page.getByLabel('Vehicle registration').fill('KA01AB8888')
   await page.getByText('Generate QR pass').click()
   const pass = await page.locator('code').innerText()
-  await signIn(page, 'operator')
-  await page.getByLabel('Vehicle registration').fill(pass)
+  await page.getByRole('button', { name: 'Continue at entry gate' }).click()
+  await expect(page).toHaveURL(/\/login\?next=%2Fentry$/)
+  await page.getByLabel('Username').fill('operator')
+  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD!)
+  await page.getByText('Sign in', { exact: true }).click()
+  await expect(page.getByLabel('Vehicle registration')).toHaveValue(pass)
   await page.getByLabel('Vehicle registration').press('Enter')
   await expect(page.getByText('KA01AB8888')).toBeVisible()
   await page.getByRole('button', { name: 'New entry' }).click()
@@ -147,8 +151,12 @@ test('on-device OCR and camera scan of the issued QR, no replay', async ({ page 
     })
   })
   await signIn(page, 'operator')
-  await page.getByText('Read number plate').click()
+  await page.goto('/')
+  await page.getByText('Entry gate · Generate ticket').click()
+  await expect(page).toHaveURL(/\/entry\?camera=1$/)
   await page.waitForFunction(() => !!document.querySelector('video')?.videoWidth)
+  await page.getByText('Detect vehicle type').click()
+  await expect(page.getByText(/Type uncertain|Vehicle detected/)).toBeVisible({ timeout: 40000 })
   await page.getByText('Capture plate').click()
   await expect(page.getByLabel('Vehicle registration')).toHaveValue('KA12AB3456', {
     timeout: 20000,
@@ -164,13 +172,13 @@ test('on-device OCR and camera scan of the issued QR, no replay', async ({ page 
       sessionStorage.setItem('qr', svg.outerHTML)
     })
   await page.screenshot({ path: 'test-results/ticket.png', fullPage: true })
-  await page.getByText('Search & exit').click()
-  await page.getByText('Scan ticket QR').click()
+  await page.goto('/')
+  await page.getByText('Exit gate · Scan ticket').click()
+  await expect(page).toHaveURL(/\/exit\?camera=1$/)
   await expect(page.getByText(/Total due/)).toBeVisible({ timeout: 10000 })
   await page.getByText(/release bay/).click()
   await expect(page.getByText(/Barrier opening/)).toBeVisible()
   await page.getByText('Next vehicle').click()
-  await page.getByText('Scan ticket QR').click()
   await expect(page.getByText(/Barrier remains closed/)).toBeVisible()
 })
 test('camera denial leaves manual lane working and paid demo exits show no revenue', async ({
@@ -233,4 +241,46 @@ test('clean routes protect direct visits and preserve old bookmarks', async ({ p
   await expect(page).toHaveURL(/\/$/)
   await page.goto('/entry')
   await expect(page).toHaveURL(/\/login\?next=%2Fentry$/)
+})
+test('email confirmation tab redirects to remember preference, waits and activates', async ({
+  page,
+}) => {
+  test.setTimeout(60000)
+  let approved = false
+  await page.route('**/api/verify', (route) => route.fulfill({ json: { verified: true } }))
+  await page.route('**/api/registration', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        json: {
+          email: 'attendant@example.org',
+          role: 'operator',
+          state: approved ? 'approved' : 'pending',
+        },
+      })
+      return
+    }
+    expect(route.request().postDataJSON().remember).toBe(true)
+    expect(approved).toBe(true)
+    const response = await route.fetch({
+      url: new URL('/api/login', route.request().url()).href,
+      postData: JSON.stringify({
+        username: 'operator',
+        password: process.env.PARKIFY_TEST_PASSWORD!,
+        remember: true,
+      }),
+    })
+    const user = await response.json()
+    await route.fulfill({ response, json: { state: 'signed-in', user } })
+  })
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/#confirmation_token=test-confirmation-token')
+  await expect(page).toHaveURL(/\/login\?registration=1$/)
+  await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible()
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.getByLabel(/Remember me/).check()
+  await page.getByText('Continue to approval').click()
+  await expect(page.getByRole('heading', { name: 'Awaiting approval' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/approval.png', fullPage: true })
+  approved = true
+  await expect(page.getByRole('heading', { name: 'New entry' })).toBeVisible({ timeout: 25000 })
 })

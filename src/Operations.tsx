@@ -23,12 +23,13 @@ export function Express() {
   }, [pass])
   return (
     <section className="panel">
-      <h1>Express entry</h1>
+      <h1>Prepare an express pass</h1>
       {pass ? (
         <article className="ticket express">
+          <small>ADVANCE ENTRY PASS</small>
           <h2>{plate.toUpperCase()}</h2>
           <p>
-            {kind} · Valid until {time(pass.expires)}
+            {labels[kind]} · Valid until {time(pass.expires)}
           </p>
           <QRCodeSVG size={180} value={pass.id} title="Gate pass" />
           <code>{pass.id}</code>
@@ -36,7 +37,21 @@ export function Express() {
             Show this code at the entry scanner. Collect your bay number and exit ticket at the
             gate.
           </p>
-          <button onClick={() => setPass(null)}>Start over</button>
+          <button
+            onClick={() => {
+              try {
+                sessionStorage.setItem('parkify-express-pass', pass.id)
+                location.assign('/entry')
+              } catch {
+                setError('Copy the pass ID and open the entry gate.')
+              }
+            }}
+          >
+            Continue at entry gate
+          </button>
+          <button className="quiet" onClick={() => setPass(null)}>
+            Start over
+          </button>
         </article>
       ) : (
         <form

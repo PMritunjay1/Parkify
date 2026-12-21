@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react'
-import type { Bay } from '../shared/parking'
+import type { Bay, Kind } from '../shared/parking'
 import { api, time, message } from './client'
 import { Activity } from './Operations'
 import { labels } from './Availability'
-export function ParkingMap({ staff = false, source }: { staff?: boolean; source?: Bay[] }) {
+export function ParkingMap({
+  staff = false,
+  source,
+  kind,
+  timestamp,
+}: {
+  staff?: boolean
+  source?: Bay[]
+  kind?: Kind
+  timestamp?: Date
+}) {
   const [fetched, set] = useState<Bay[]>([]),
     [error, fail] = useState('')
   const bays = source ?? fetched
@@ -45,7 +55,9 @@ export function ParkingMap({ staff = false, source }: { staff?: boolean; source?
   }, [staff, source])
   const lots = [...new Set(bays.map((b) => b.lot))].sort()
   const selected = lot || lots.find((l) => l.includes('Main')) || lots[0]
-  const level = bays.filter((b) => b.lot === selected)
+  const allBays = bays.filter((b) => b.lot === selected)
+  const level = allBays.filter((b) => !kind || b.kind === kind)
+  const openCount = level.filter((b) => !b.closed).length
   const bay = level.find((b) => b.code === code)
   const state = (b: Bay) => (b.closed ? 'Closed' : b.busy ? 'Occupied' : 'Vacant')
   const vacant = level.filter((b) => !b.closed && !b.busy).length
@@ -56,7 +68,9 @@ export function ParkingMap({ staff = false, source }: { staff?: boolean; source?
         <h2>Live parking map</h2>
         <small>
           {source
-            ? 'Admin inventory'
+            ? timestamp
+              ? 'Updated ' + timestamp.toLocaleTimeString('en-IN')
+              : 'Admin inventory'
             : error
               ? 'Unavailable'
               : updated
@@ -84,13 +98,19 @@ export function ParkingMap({ staff = false, source }: { staff?: boolean; source?
           </div>
           <div className="between">
             <strong>
-              {vacant} / {level.length} vacant
+              {vacant} / {openCount} {kind ? labels[kind].toLowerCase() + ' bays' : 'bays'} free
             </strong>
             <label>
               <input type="checkbox" checked={free} onChange={(e) => filter(e.target.checked)} />{' '}
               Highlight vacant bays
             </label>
           </div>
+          {kind && (
+            <p className="mapScope">
+              {allBays.length} total spaces at this lot across all vehicle types ·{' '}
+              {level.length - openCount} {labels[kind].toLowerCase()} bays closed
+            </p>
+          )}
           <div className="garage">
             <div className="drive">
               <span>↳ Entry</span>

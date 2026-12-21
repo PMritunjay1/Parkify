@@ -13,21 +13,125 @@ export function ConfirmEmail({ token }: { token: string }) {
   useEffect(() => {
     history.replaceState(null, '', location.pathname)
     void api('verify', { token })
-      .then(() =>
-        show(
-          'Email verified. Return to your signup tab to choose Remember me and wait for approval.',
-        ),
-      )
+      .then(() => location.replace('/login?registration=1'))
       .catch((e) => show(message(e)))
   }, [token])
   return (
-    <section className="panel">
-      <h1>Staff verification</h1>
-      <p role="status">{result}</p>
-      <a href="/login">Staff sign in</a>
-    </section>
+    <main className="wrap">
+      <section className="panel staff">
+        <h1>Staff verification</h1>
+        <p role="status">{result}</p>
+        <a className="mapLink" href="/login">
+          Staff sign in
+        </a>
+      </section>
+    </main>
   )
 }
+type RegistrationState = {
+  role: 'manager' | 'operator'
+  email: string
+  state: 'pending' | 'approved' | 'closed'
+}
+export function Registration({ done }: { done: (user: User) => void }) {
+  const [data, setData] = useState<RegistrationState | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, fail] = useState('')
+  const [remember, setRemember] = useState(false)
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    let timer: number
+    async function check() {
+      try {
+        const current = await api<RegistrationState | null>('registration')
+        if (cancelled) return
+        setData(current)
+        fail('')
+        if (waiting && current?.state === 'approved') {
+          const result = await api<{ state: string; user?: User }>('registration', { remember })
+          if (cancelled) return
+          if (result.user) {
+            done(result.user)
+            return
+          }
+          if (result.state === 'closed') {
+            setWaiting(false)
+            return
+          }
+        }
+      } catch (e) {
+        if (!cancelled) fail(message(e))
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+      if (!cancelled && waiting) timer = window.setTimeout(check, 10000)
+    }
+    void check()
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [waiting, remember])
+  const closed = !data || data.state === 'closed'
+  return (
+    <main className="wrap">
+      <section className="panel staff registration">
+        <a className="staffBrand" href="/">
+          <img src="/mark.svg" alt="" width="36" /> Parkify
+        </a>
+        <h1>
+          {loading
+            ? 'Checking verification…'
+            : closed
+              ? 'Application unavailable'
+              : waiting
+                ? 'Awaiting approval'
+                : 'Email verified'}
+        </h1>
+        {data && !closed && (
+          <>
+            <p className="verifiedAddress">
+              {data.email} · {roleNames[data.role]}
+            </p>
+            {waiting ? (
+              <p role="status">
+                Your {data.role === 'manager' ? 'Super Admin' : 'Manager'} must approve access. This
+                page will sign you in automatically after approval.
+              </p>
+            ) : (
+              <>
+                <p>
+                  Your email has been confirmed. Choose how long this device should stay signed in.
+                </p>
+                <label className="checkLine">
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                  />{' '}
+                  Remember me on this private device for up to 7 days
+                </label>
+                <button onClick={() => setWaiting(true)}>Continue to approval</button>
+              </>
+            )}
+          </>
+        )}
+        {!loading && closed && (
+          <p>
+            Sign in using your email and password after approval. If the request was declined,
+            contact your supervisor.
+          </p>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <a className="mapLink" href="/login">
+          Leave and sign in later
+        </a>
+      </section>
+    </main>
+  )
+}
+
 export function Staff({ done }: { done: (user: User) => void }) {
   const [stage, set] = useState<'login' | 'signup' | 'verify' | 'remember' | 'pending'>('login')
   const [username, name] = useState(''),

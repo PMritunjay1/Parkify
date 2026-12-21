@@ -5,6 +5,7 @@ import { Printer } from 'lucide-react'
 import { type Stay, type Kind, type AvailabilityRow } from '../shared/parking'
 import { VehiclePicker, labels } from './Availability'
 import { cash, api, message, time } from './client'
+import type { VehicleSuggestion } from './VehicleVision'
 import { Camera } from './Camera'
 import { RequestHelp } from './Help'
 import { Checkout } from './Checkout'
@@ -79,16 +80,26 @@ export function Gate({
   admin,
   kiosk,
   mode,
+  autoCamera = false,
 }: {
   admin: boolean
   kiosk: boolean
   mode: 'entry' | 'lookup'
+  autoCamera?: boolean
 }) {
   const entry = mode === 'entry'
   const [kind, choose] = useState<Kind>('Compact')
   const scanner = useRef<HTMLInputElement>(null)
   const [input, setInput] = useState(() =>
-    entry ? '' : new URLSearchParams(location.search).get('ticket') || '',
+    entry
+      ? (() => {
+          try {
+            return sessionStorage.getItem('parkify-express-pass') || ''
+          } catch {
+            return ''
+          }
+        })()
+      : new URLSearchParams(location.search).get('ticket') || '',
   )
   const [rows, setRows] = useState<Stay[]>([])
   const [key, rekey] = useState(() => crypto.randomUUID())
@@ -98,15 +109,32 @@ export function Gate({
   const [held, hold] = useState(false)
   const [rates, load] = useState<AvailabilityRow[]>([])
   const [review, confirmPlate] = useState(false)
+  const [suggestion, setSuggestion] = useState<VehicleSuggestion>()
+  const [rateError, setRateError] = useState('')
+  const refreshRates = () => {
+    setRateError('')
+    void api<AvailabilityRow[]>('lots')
+      .then(load)
+      .catch((e) => {
+        load([])
+        setRateError(message(e))
+      })
+  }
   const [seconds, count] = useState(30)
   const rate = rates.find((r) => r.kind === kind)?.rate
   function next() {
     setRows([])
     setInput('')
+    try {
+      sessionStorage.removeItem('parkify-express-pass')
+    } catch {
+      /* storage unavailable */
+    }
     fail('')
     open(false)
     hold(false)
     confirmPlate(false)
+    setSuggestion(undefined)
     rekey(crypto.randomUUID())
     count(30)
     choose('Compact')
@@ -114,9 +142,7 @@ export function Gate({
   useEffect(() => {
     if (!rows.length && !busy) scanner.current?.focus()
     if (!entry || rows.length || busy) return
-    void api<AvailabilityRow[]>('lots')
-      .then(load)
-      .catch(() => load([]))
+    refreshRates()
   }, [entry, rows, busy])
   useEffect(() => {
     if (busy || held) return
@@ -145,6 +171,11 @@ export function Gate({
           value.trim().length === 36 ? { pass: value.trim() } : { plate: value, kind, key },
         )
         setRows([stay])
+        try {
+          sessionStorage.removeItem('parkify-express-pass')
+        } catch {
+          /* storage unavailable */
+        }
       } else setRows(await api<Stay[]>('lookup', { query: value }))
     } catch (e) {
       fail(message(e))
@@ -160,6 +191,14 @@ export function Gate({
           <h1>{title}</h1>
           <Camera
             plate={entry}
+            autoOpen={autoCamera}
+            onVehicle={(result) => {
+              setSuggestion(result)
+              if (result) {
+                choose(result.kind)
+                rekey(crypto.randomUUID())
+              }
+            }}
             onRead={(value) => {
               setInput(value)
               fail('')
@@ -208,6 +247,12 @@ export function Gate({
                 {review && (
                   <strong>Check the plate and select the vehicle type before issuing.</strong>
                 )}
+                {suggestion && (
+                  <p className="visionResult">
+                    AI suggestion · {labels[suggestion.kind]} (
+                    {Math.round(suggestion.confidence * 100)}% confidence). Confirm the category.
+                  </p>
+                )}
                 <VehiclePicker
                   kind={kind}
                   choose={(k) => {
@@ -217,7 +262,18 @@ export function Gate({
                 />
                 <div className="laneRate">
                   <b>{labels[kind]} · Parking rates</b>
-                  {rate ? <Rules rate={rate} /> : <p>Loading prices. Refresh if unavailable.</p>}
+                  {rate ? (
+                    <Rules rate={rate} />
+                  ) : rateError ? (
+                    <>
+                      <p role="alert">{rateError}</p>
+                      <button type="button" className="outline" onClick={refreshRates}>
+                        Retry parking rates
+                      </button>
+                    </>
+                  ) : (
+                    <p>Loading prices…</p>
+                  )}
                 </div>
               </>
             )}

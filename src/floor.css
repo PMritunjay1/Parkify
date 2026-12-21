@@ -97,9 +97,7 @@
   opacity: 0.48;
 }
 .bayInfo {
-  position: sticky;
-  bottom: 10px;
-  z-index: 2;
+  position: static;
   border: 1px solid var(--line);
   background: #eff5ee;
   padding: 14px;
@@ -147,8 +145,7 @@
     transform: scale(0.98);
   }
   .ticket,
-  .bayInfo,
-  .panel [role='status'] {
+  .bayInfo {
     animation: arrive 0.2s ease-out;
   }
   @keyframes arrive {
@@ -168,5 +165,220 @@
   .staff,
   body:has(.bar) header {
     display: none;
+  }
+}
+/* Consistent type scale and spacing for desktop and touch terminals. */
+body {
+  font-size: 16px;
+  line-height: 1.55;
+}
+a {
+  color: var(--green);
+}
+a:focus-visible {
+  outline: 3px solid #27a785;
+  outline-offset: 3px;
+  border-radius: 5px;
+}
+header .wrap {
+  gap: 18px;
+  min-height: 76px;
+}
+header nav {
+  justify-content: center;
+  gap: 8px;
+}
+header .nav,
+header .outline {
+  font-size: 15px;
+  line-height: 1.4;
+  padding: 11px 13px;
+  white-space: nowrap;
+}
+header .logo {
+  flex-shrink: 0;
+  line-height: 1;
+}
+.panel h1 {
+  font-size: clamp(28px, 4vw, 36px);
+  line-height: 1.2;
+  margin: 10px 0 22px;
+  letter-spacing: -0.8px;
+}
+.panel p,
+.rates p,
+.note,
+.panel label {
+  font-size: 15px;
+  line-height: 1.6;
+}
+small,
+.sub {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.panel small {
+  display: block;
+}
+.staff form {
+  gap: 17px;
+}
+.staff label {
+  line-height: 1.5;
+}
+.staff form input[type='checkbox'],
+.checkLine input {
+  margin: 0 8px 0 0;
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+.staffBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-size: 22px;
+  font-weight: 850;
+  color: var(--pine);
+}
+.registration {
+  display: grid;
+  gap: 14px;
+}
+.registration h1,
+.registration p {
+  margin: 0;
+}
+.verifiedAddress {
+  overflow-wrap: anywhere;
+  color: var(--green);
+  background: #eef6ed;
+  padding: 12px;
+  border-radius: 10px;
+}
+.checkLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.checkLine input {
+  flex-shrink: 0;
+}
+.hero .gateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 520px;
+  align-items: center;
+  margin-top: 24px;
+}
+.hero .fast {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.hero .secondary {
+  background: #fff;
+  color: var(--pine);
+}
+.hero .heroLink {
+  color: #e0f6e6;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 15px;
+  padding: 8px 2px;
+}
+.mapLink {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 750;
+  color: var(--green);
+  text-decoration: none;
+  padding: 8px 4px;
+}
+.toolbar {
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.toolbar .picker {
+  flex: 1;
+  justify-content: center;
+}
+.cards .count {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.cards .count b {
+  font-size: 30px;
+}
+.mapScope {
+  color: var(--muted);
+  font-size: 15px;
+  margin: 10px 0;
+}
+.cameraControls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.reader .view.plate:after {
+  box-shadow: none;
+}
+.visionResult {
+  background: #e6f4e4;
+  padding: 10px;
+  border-radius: 10px;
+}
+@media (max-width: 760px) {
+  header nav {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  header .nav {
+    padding: 9px 8px;
+    font-size: 14px;
+  }
+  header .outline {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .hero .gateActions {
+    display: grid;
+    width: 100%;
+    max-width: 360px;
+  }
+  .hero .fast {
+    width: 100%;
+  }
+  .toolbar .picker {
+    flex: initial;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .toolbar .picker button {
+    font-size: 14px;
+    flex-direction: row;
+    min-height: 44px;
+  }
+  .panel {
+    padding: clamp(16px, 4vw, 26px);
+  }
+  .panel h1 {
+    margin-bottom: 18px;
+  }
+  .cameraControls {
+    grid-template-columns: 1fr;
+  }
+  .floor .levels button {
+    font-size: 14px;
+    min-height: 44px;
   }
 }

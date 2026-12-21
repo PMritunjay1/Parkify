@@ -67,17 +67,24 @@ export function Availability({
               'Checking campus capacity…'
             )}
           </p>
-          <a className="fast" href="/entry">
-            Generate ticket →
-          </a>{' '}
-          <a className="fast" href="/express">
-            Get express QR pass →
-          </a>
+          <div className="gateActions">
+            <a className="fast" href="/entry?camera=1">
+              Entry gate · Generate ticket
+            </a>
+            <a className="fast secondary" href="/exit?camera=1">
+              Exit gate · Scan ticket
+            </a>
+            <a className="heroLink" href="/express">
+              Prepare an express pass
+            </a>
+          </div>
         </div>
         <Scene />
       </section>
       <div className="between toolbar">
-        <a href="#parking-map">View live map ↓</a>
+        <a className="mapLink" href="#parking-map">
+          Live map ↓
+        </a>
         <VehiclePicker kind={kind} choose={choose} />
         <button className="quiet" title="Refresh availability" onClick={refresh}>
           <RefreshCw size={15} />
@@ -91,7 +98,7 @@ export function Availability({
       {ready && (
         <>
           <div className="between">
-            <h2>Parking lots</h2>
+            <h2>Parking lots · {labels[kind]}</h2>
             <span className="sub">{visible.length} locations</span>
           </div>
           <div className="cards">
@@ -109,7 +116,7 @@ export function Availability({
                   </div>
                   <h3>{l.lot}</h3>
                   <p className="count">
-                    <b>{l.free}</b> / {l.total} free
+                    <b>{l.free}</b> / {l.total} {labels[kind].toLowerCase()} bays free
                   </p>
                   <meter aria-label="Spaces free" min="0" max={l.total || 1} value={l.free} />
                   <small>
