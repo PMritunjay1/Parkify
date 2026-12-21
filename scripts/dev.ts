@@ -42,7 +42,7 @@ const server = await createServer({
               headers: req.headers as Record<string, string>,
               body: size ? Buffer.concat(chunks) : undefined,
             })
-            const response = await handle(request, '127.0.0.1', db.pool, origin)
+            const response = await handle(request, '127.0.0.1', db.apiPool, origin)
             res.writeHead(response.status, Object.fromEntries(response.headers))
             res.end(Buffer.from(await response.arrayBuffer()))
           } catch {

@@ -21,7 +21,9 @@ export async function localDatabase(port: number) {
   await pg.initialise()
   await pg.start()
   const pool = connect('postgres://postgres:' + password + '@127.0.0.1:' + port + '/postgres')
+  const apiPool = connect('postgres://parkify_api:' + password + '@127.0.0.1:' + port + '/postgres')
   async function stop() {
+    await apiPool.end()
     await pool.end()
     await pg.stop()
   }
@@ -33,7 +35,9 @@ export async function localDatabase(port: number) {
       "INSERT INTO parkify.staff(username,role,password_hash) VALUES ('admin','admin',$1),('operator','operator',$1)",
       [await hashPassword(pass)],
     )
-    return { pool, pass, stop }
+    await pool.query("CREATE ROLE parkify_api LOGIN PASSWORD '" + password + "'")
+    await pool.query(await readFile('db/runtime.sql', 'utf8'))
+    return { pool, apiPool, pass, stop }
   } catch (e) {
     await stop()
     throw e

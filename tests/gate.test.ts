@@ -14,7 +14,7 @@ function call(path: string, body?: unknown, cookie = '', from = origin) {
       body: JSON.stringify(body),
     }),
     '127.0.0.1',
-    db.pool,
+    db.apiPool,
     origin,
   )
 }
@@ -156,4 +156,14 @@ test('logout, role changes, idle timeout and absolute timeout take effect server
     "UPDATE parkify.sessions SET touched_at=now(),created_at=now()-interval '9 hours'",
   )
   assert.equal((await call('lookup', { query: 'DL01AB0001' }, operator)).status, 401)
+})
+test('runtime role cannot change staff roles or erase receipts and audit events', async () => {
+  for (const sql of [
+    "UPDATE parkify.staff SET role='admin'",
+    'DELETE FROM parkify.stays',
+    'DELETE FROM parkify.audit',
+    "INSERT INTO parkify.bays VALUES ('X','X','Compact')",
+  ]) {
+    await assert.rejects(db.apiPool.query(sql), { code: '42501' })
+  }
 })

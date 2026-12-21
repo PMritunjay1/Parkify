@@ -53,7 +53,9 @@ function Car({ x, y, color }: { x: number; y: number; color: string }) {
   const [a, b] = xy([x, y, 0])
   return (
     <g transform={`translate(${a},${b - 31})`}>
-      <g transform="translate(-248 0)">{block(-3, -2, 0, 80, 42, 1, '#142f32', '#132c30', '#132c30')}</g>
+      <g transform="translate(-248 0)">
+        {block(-3, -2, 0, 80, 42, 1, '#142f32', '#132c30', '#132c30')}
+      </g>
       {[14, 62].map((p) => {
         const [cx, cy] = xy([p, 38, 7])
         return (

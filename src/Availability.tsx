@@ -46,8 +46,7 @@ export function Availability({
             <MapPin size={15} /> IIIT CAMPUS
           </div>
           <h1>
-            Find a place{' '}
-            <br />
+            Find a place <br />
             to <em>park.</em>
           </h1>
           <p>
