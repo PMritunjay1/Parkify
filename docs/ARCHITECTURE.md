@@ -61,6 +61,15 @@ erDiagram
     text kind
     timestamptz expires
   }
+  STAYS ||--o{ UPI : attempts
+  UPI {
+    text qr PK
+    uuid stay FK
+    int amount
+    text payment UK
+    timestamptz expires
+    boolean cancelled
+  }
   LOTS ||--o{ BAYS : contains
   BAYS ||--o{ STAYS : hosts
   TARIFFS ||--o{ STAYS : prices
@@ -87,6 +96,7 @@ erDiagram
     text policy
     int grace_minutes
     int daily_cap_paise
+    int weekly_cap_paise
   }
   STAYS {
     uuid id PK

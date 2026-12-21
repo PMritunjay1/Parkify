@@ -17,15 +17,18 @@ Open http://127.0.0.1:5173 and use **Staff login**. The local usernames are **op
 
 ## How tickets are priced
 
-The first 10 minutes are free on new tickets. Once a stay exceeds 10 minutes, billing starts from entry. Each additional started hour counts in full. Each 24-hour window starts at the entry time or its anniversary. The first-hour price applies once per ticket.
+[Open the entry gate](https://parkify-iiit.netlify.app/entry_gate.html) and [exit gate](https://parkify-iiit.netlify.app/exit_gate.html) on separate devices. Sign in as operator. Read a number plate with the camera or type it, confirm the class, issue the ticket and print it. The screen resets after 30 seconds. Scan the printed QR at exit. See [camera and checkout instructions](docs/LANES.md).
 
-| Vehicle    | First hour | Each additional hour | Maximum per 24 hours | Lost ticket |
-| ---------- | ---------: | -------------------: | -------------------: | ----------: |
-| Motorcycle |        ₹10 |                   ₹5 |                  ₹40 |        ₹100 |
-| Car        |        ₹25 |                  ₹12 |                 ₹100 |        ₹250 |
-| SUV or van |        ₹50 |                  ₹25 |                 ₹200 |        ₹500 |
+The first 10 minutes are free. Longer stays are billed from entry in started hours. The cap resets every 168 hours from entry. The base rate and grace apply once. Overstays remain payable and keep occupying the bay until settlement. Previous tickets retain their original tariffs.
 
-A car costs ₹0 at 10 minutes, ₹25 at 11 minutes, ₹37 at 61 minutes, ₹100 at 8 hours and ₹112 at 25 hours. A lost-ticket fee is added once outside the cap by an administrator. Older tickets keep their original hourly tariff, including its shorter grace period and uncapped pricing.
+| Vehicle       | First hour | Additional hour | Weekly cap | Lost ticket |
+| ------------- | ---------: | --------------: | ---------: | ----------: |
+| Two-wheeler   |        ₹10 |              ₹5 |       ₹280 |        ₹100 |
+| Three-wheeler |        ₹15 |              ₹8 |       ₹420 |        ₹150 |
+| Car           |        ₹25 |             ₹12 |       ₹700 |        ₹250 |
+| SUV or van    |        ₹50 |             ₹25 |     ₹1,400 |        ₹500 |
+
+A car costs ₹0 at 10 minutes, ₹25 at 11 minutes, ₹37 at 61 minutes, ₹313 at 25 hours and ₹700 at seven days. The admin-only lost ticket fee is outside the cap.
 
 ## Architecture
 

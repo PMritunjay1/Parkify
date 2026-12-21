@@ -11,18 +11,18 @@
 | /contact.html         | Public support form                                                                                                                              |
 | /login.html           | Staff sign-in with role-specific landing page                                                                                                    |
 | /entry_gate.html      | Operator, kiosk or admin. Scan a pass or type a plate                                                                                            |
-| /exit_gate.html       | Operator or admin for cash. Kiosk accepts exact ticket IDs and zero-fee exits only                                                               |
+| /exit_gate.html       | Operator or admin for cash. Kiosk requires exact ticket IDs and supports free exits or verified live UPI                                         |
 | /admin_dashboard.html | Admin bay controls, messages, recent activity and occupancy                                                                                      |
 | /records_search.html  | Records or admin, search by plate, ticket, bay, entry date and status. Only admin can simulate barrier release within five minutes of settlement |
-| /reports_page.html    | Manager or admin, seven IST days of cash and occupancy, CSV and browser Print to PDF                                                             |
+| /reports_page.html    | Manager or admin, seven IST days of revenue and occupancy, CSV and browser Print to PDF                                                          |
 
-Occupancy counts vehicles present at the end of each day, or at query time today. Cash uses the settlement date. A stay can contribute to several occupancy snapshots and only one day's cash.
+Occupancy counts vehicles present at the end of each day, or at query time today. Revenue uses the settlement date. A stay can contribute to several occupancy snapshots and only one day's revenue.
 
 ## Demonstrate the flow
 
 1. Prepare a pass on a phone. Availability stays unchanged. A pass offers no guarantee of space.
 2. Sign in at a supervised terminal. Configure a USB QR scanner in keyboard mode with Enter as its suffix. For a laptop demo paste the UUID and press Enter. Check the physical vehicle against the ticket. A copied pass cannot prove vehicle ownership.
-3. The server validates expiry and allocates a bay under the same transaction rules as manual entry. Retry the same valid code to recover the active ticket. A settled pass cannot admit another vehicle. Print the separate ticket QR. Select Next vehicle to refocus the reader.
+3. The server validates expiry and allocates a bay under the same transaction rules as manual entry. Retry the same valid code to recover the active ticket. A settled pass cannot admit another vehicle. Print the separate ticket QR. Select New entry to refocus immediately or allow 30 seconds for automatic reset.
 4. Scan the ticket at exit. During grace the kiosk can close the stay. For a paid stay send the driver to a staffed lane for cash confirmation. The server checks the price again. A kiosk clears idle records after 45 seconds.
 5. In a local demo, race two scans, close free bays and try an expired pass. Run npm test for repeatable database checks.
 
