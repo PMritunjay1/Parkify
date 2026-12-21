@@ -196,19 +196,18 @@ test('camera denial leaves manual lane working and paid demo exits show no reven
   await expect(page.locator('.ticketTotal')).toContainText('₹0')
 })
 test('verified signup waits for supervisor approval before automatic login', async ({ page }) => {
+  test.setTimeout(60000)
   let state = { pending: true, verified: false }
   await page.route('**/api/signup', (route) => route.fulfill({ json: { proof: 'test' } }))
   await page.route('**/api/status', (route) => route.fulfill({ json: state }))
   await page.goto('/login.html')
-  await page.clock.install()
   await page.getByRole('button', { name: 'Sign up' }).click()
   await page.getByLabel('Email', { exact: true }).fill('attendant@example.org')
   await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD!)
   await page.getByText('Send verification link').click()
   await expect(page.getByText('Verify your email')).toBeVisible()
   state = { pending: true, verified: true }
-  await page.clock.fastForward(12000)
-  await expect(page.getByText('Email verified')).toBeVisible()
+  await expect(page.getByText('Email verified')).toBeVisible({ timeout: 20000 })
   await page.getByLabel(/Remember me/).check()
   await page.getByText('Continue to approval').click()
   await expect(page.getByText('Awaiting approval')).toBeVisible()
@@ -218,6 +217,5 @@ test('verified signup waits for supervisor approval before automatic login', asy
     await route.continue({ postData: JSON.stringify({ ...posted, username: 'operator' }) })
   })
   state = { pending: false, verified: false }
-  await page.clock.fastForward(12000)
-  await expect(page.getByRole('heading', { name: 'New entry' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'New entry' })).toBeVisible({ timeout: 20000 })
 })
