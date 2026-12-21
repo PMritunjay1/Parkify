@@ -1,0 +1,41 @@
+import EmbeddedPostgres from 'embedded-postgres'
+import { mkdtemp, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { connect } from '../server/db'
+import { hashPassword } from '../server/auth'
+export async function localDatabase(port: number) {
+  const password = randomBytes(24).toString('hex')
+  const pg = new EmbeddedPostgres({
+    databaseDir: await mkdtemp(join(tmpdir(), 'parkify-')),
+    user: 'postgres',
+    password,
+    port,
+    persistent: false,
+    onLog: () => {},
+    onError: console.error,
+    postgresFlags: ['-h', '127.0.0.1'],
+    autoRehydrateSymlinks: true,
+  })
+  await pg.initialise()
+  await pg.start()
+  const pool = connect('postgres://postgres:' + password + '@127.0.0.1:' + port + '/postgres')
+  async function stop() {
+    await pool.end()
+    await pg.stop()
+  }
+  try {
+    for (const file of ['001_core', 'sample-inventory'])
+      await pool.query(await readFile('db/' + file + '.sql', 'utf8'))
+    const pass = randomBytes(15).toString('hex')
+    await pool.query(
+      "INSERT INTO parkify.staff(username,role,password_hash) VALUES ('admin','admin',$1),('operator','operator',$1)",
+      [await hashPassword(pass)],
+    )
+    return { pool, pass, stop }
+  } catch (e) {
+    await stop()
+    throw e
+  }
+}

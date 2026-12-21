@@ -1,0 +1,152 @@
+import type { Pool } from 'pg'
+import { z } from 'zod'
+import { current, login, logout, requireAdmin, throttle } from './auth'
+import { admit, settle, availability, lookup, changeBay } from './gate'
+import { Problem, transaction, audit } from './db'
+
+export async function handle(req: Request, ip: string, pool: Pool, origin: string) {
+  const requestId = crypto.randomUUID()
+  const headers = new Headers({
+    'Cache-Control': 'private, no-store',
+    'X-Request-Id': requestId,
+    'X-Content-Type-Options': 'nosniff',
+  })
+  const respond = (value: unknown, status = 200) => Response.json(value, { status, headers })
+  const { pathname } = new URL(req.url)
+  const route = req.method + ' ' + pathname
+  const secure = origin.startsWith('https://')
+  const name = secure ? '__Host-parkify' : 'parkify-dev'
+  const token =
+    req.headers
+      .get('cookie')
+      ?.split(';')
+      .map((v) => v.trim())
+      .find((v) => v.startsWith(name + '='))
+      ?.slice(name.length + 1) ?? ''
+  function cookie(value: string) {
+    headers.set(
+      'Set-Cookie',
+      name +
+        '=' +
+        value +
+        '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
+        (value ? 28800 : 0) +
+        (secure ? '; Secure' : ''),
+    )
+  }
+  try {
+    let body: unknown
+    if (req.method === 'POST') {
+      if (req.headers.get('origin') !== origin || req.headers.get('x-parkify') !== '1')
+        throw new Problem(403, 'Invalid request origin.')
+      if (req.headers.get('content-type')?.split(';')[0] !== 'application/json')
+        throw new Problem(415, 'JSON required.')
+      if (Number(req.headers.get('content-length')) > 8192)
+        throw new Problem(413, 'Request too large.')
+      const bytes = await req.arrayBuffer()
+      if (bytes.byteLength > 8192) throw new Problem(413, 'Request too large.')
+      try {
+        body = JSON.parse(new TextDecoder().decode(bytes))
+      } catch {
+        throw new Problem(400, 'Malformed JSON.')
+      }
+    } else if (req.method !== 'GET') throw new Problem(405, 'Unsupported method.')
+    if (route === 'GET /api/lots') return respond(await availability(pool))
+    if (route === 'POST /api/login') {
+      await throttle(pool, 'login:' + ip, 12)
+      const data = z
+        .strictObject({
+          username: z
+            .string()
+            .trim()
+            .toLowerCase()
+            .regex(/^[a-z0-9._-]{3,48}$/),
+          password: z.string().min(1).max(128),
+        })
+        .parse(body)
+      const result = await login(pool, data.username, data.password, token)
+      cookie(result.token)
+      return respond(result.user)
+    }
+    if (route === 'POST /api/logout') {
+      await logout(pool, token)
+      cookie('')
+      return respond({ ok: true })
+    }
+    if (route === 'POST /api/contact') {
+      await throttle(pool, 'contact:' + ip, 4)
+      const data = z
+        .strictObject({ email: z.email().max(254), body: z.string().trim().min(5).max(1000) })
+        .parse(body)
+      await pool.query('INSERT INTO parkify.messages(email,body) VALUES($1,$2)', [
+        data.email,
+        data.body,
+      ])
+      return respond({ ok: true }, 201)
+    }
+    const user = await current(pool, token, route !== 'GET /api/session')
+    if (route === 'GET /api/session')
+      return respond(user ? { role: user.role, username: user.username } : null)
+    if (!user) throw new Problem(401, 'Please sign in to continue.')
+    await throttle(pool, 'staff:' + user.id, 90)
+    if (route === 'POST /api/entry') return respond(await admit(pool, user, body), 201)
+    if (route === 'POST /api/lookup') return respond(await lookup(pool, body))
+    if (route === 'POST /api/exit') return respond(await settle(pool, user, body))
+    requireAdmin(user)
+    if (route === 'GET /api/bays')
+      return respond(
+        (
+          await pool.query(`SELECT code,kind,lot,closed,s.id IS NOT NULL busy FROM parkify.bays b
+ LEFT JOIN parkify.stays s ON s.bay=b.code AND exited IS NULL ORDER BY lot,length(code),code`)
+        ).rows,
+      )
+    if (route === 'POST /api/bays') return respond(await changeBay(pool, user, body))
+    if (route === 'GET /api/report')
+      return respond(
+        (
+          await pool.query(`WITH days AS (
+ SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date - n AS d FROM generate_series(0,6) AS n
+ ), bounds AS (SELECT d, d::timestamp AT TIME ZONE 'Asia/Kolkata' AS start_at,
+ (d+1)::timestamp AT TIME ZONE 'Asia/Kolkata' AS end_at FROM days)
+ SELECT to_char(d,'YYYY-MM-DD') AS day,
+ (SELECT count(*)::int FROM parkify.stays WHERE entered>=start_at AND entered<end_at) entries,
+ (SELECT count(*)::int FROM parkify.stays WHERE exited>=start_at AND exited<end_at) exits,
+ (SELECT coalesce(sum(received),0)::float8 FROM parkify.stays WHERE exited>=start_at AND exited<end_at) cash
+ FROM bounds ORDER BY d DESC`)
+        ).rows,
+      )
+    if (route === 'GET /api/messages')
+      return respond(
+        (
+          await pool.query(
+            'SELECT id,email,body,resolved FROM parkify.messages WHERE NOT resolved ORDER BY created_at LIMIT 50',
+          )
+        ).rows,
+      )
+    if (route === 'POST /api/resolve') {
+      const { id } = z.strictObject({ id: z.uuid() }).parse(body)
+      await transaction(pool, async (db) => {
+        const result = await db.query('UPDATE parkify.messages SET resolved=true WHERE id=$1', [id])
+        if (!result.rowCount) throw new Problem(404, 'Message not found.')
+        await audit(db, user.id, 'resolve', id)
+      })
+      return respond({ ok: true })
+    }
+    throw new Problem(404, 'Route not found.')
+  } catch (error) {
+    if (error instanceof z.ZodError)
+      return respond({ error: 'Check the input format and try again.' }, 400)
+    if (error instanceof Problem) {
+      if (error.status === 429) headers.set('Retry-After', '60')
+      return respond({ error: error.message }, error.status)
+    }
+    const code = (error as { code?: string })?.code
+    if (code === '23505')
+      return respond({ error: 'Conflicting ticket. Check the existing record.' }, 409)
+    console.error(JSON.stringify({ requestId, code: code ?? 'unexpected' }))
+    return respond(
+      { error: 'Service unavailable. Check the current record before retrying.', requestId },
+      503,
+    )
+  }
+}

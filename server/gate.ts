@@ -1,0 +1,146 @@
+import type { Pool, PoolClient } from 'pg'
+import { z } from 'zod'
+import { fee, kinds, rates, recommend, type Stay, type Lot } from '../shared/parking'
+import { audit, Problem, transaction } from './db'
+import { type Actor, requireAdmin } from './auth'
+
+const normalize = (value: string) => value.toUpperCase().replace(/[ -]/g, '')
+const plate = z
+  .string()
+  .trim()
+  .max(24)
+  .transform(normalize)
+  .pipe(z.string().regex(/^(?:[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/))
+const entry = z.strictObject({ plate, kind: z.enum(kinds), key: z.uuid() })
+const exit = z.strictObject({
+  id: z.uuid(),
+  key: z.uuid(),
+  amount: z.int().nonnegative(),
+  lost: z.boolean(),
+})
+const duplicate = () => new Problem(409, 'Request key already used for another operation.')
+export async function availability(db: Pool | PoolClient) {
+  const result = await db.query<Lot>(`SELECT lot,kind,count(*) FILTER (WHERE NOT closed)::int total,
+ count(*) FILTER (WHERE NOT closed AND s.id IS NULL)::int free
+ FROM parkify.bays b LEFT JOIN parkify.stays s ON s.bay=b.code AND s.exited IS NULL
+ GROUP BY lot,kind ORDER BY lot,kind`)
+  return result.rows
+}
+const selectStay = `SELECT s.id,plate,bay,lot,kind,entered,exited,received,penalty,
+ floor(extract(epoch FROM (clock_timestamp()-entered))*1000)::float8 AS elapsed
+ FROM parkify.stays s JOIN parkify.bays b ON b.code=s.bay`
+function price({ elapsed, ...row }: Omit<Stay, 'due'> & { elapsed: number }) {
+  return { ...row, due: row.received ?? fee(row.kind, elapsed) }
+}
+async function ticket(db: PoolClient, id: string) {
+  const {
+    rows: [row],
+  } = await db.query(selectStay + ' WHERE s.id=$1', [id])
+  if (!row) throw new Problem(404, 'Ticket not found.')
+  return price(row)
+}
+export async function admit(pool: Pool, user: Actor, body: unknown) {
+  const data = entry.parse(body)
+  return transaction(pool, async (db) => {
+    // Serialize decisions within one vehicle class. A separate SQL statement
+    // after the lock sees the previous commit under READ COMMITTED.
+    await db.query('SELECT pg_advisory_xact_lock(4182,$1::integer)', [kinds.indexOf(data.kind)])
+    const {
+      rows: [prior],
+    } = await db.query('SELECT id,plate,admitted_by FROM parkify.stays WHERE entry_key=$1', [
+      data.key,
+    ])
+    if (prior) {
+      const existing = await ticket(db, prior.id)
+      if (
+        prior.plate !== data.plate ||
+        prior.admitted_by !== user.id ||
+        existing.kind !== data.kind
+      )
+        throw duplicate()
+      return existing
+    }
+    const active = await db.query('SELECT 1 FROM parkify.stays WHERE plate=$1 AND exited IS NULL', [
+      data.plate,
+    ])
+    if (active.rowCount) throw new Problem(409, 'This vehicle is already parked.')
+    const lot = recommend(await availability(db), data.kind)
+    if (!lot) throw new Problem(409, 'No compatible bays available.')
+    const {
+      rows: [bay],
+    } = await db.query(
+      `SELECT code FROM parkify.bays b WHERE lot=$1 AND kind=$2 AND NOT closed
+ AND NOT EXISTS(SELECT 1 FROM parkify.stays WHERE bay=b.code AND exited IS NULL)
+ ORDER BY length(code),code LIMIT 1 FOR UPDATE`,
+      [lot.lot, data.kind],
+    )
+    if (!bay) throw new Problem(409, 'Capacity changed. Please retry.')
+    const result = await db.query(
+      'INSERT INTO parkify.stays(plate,bay,admitted_by,entry_key) VALUES($1,$2,$3,$4) RETURNING id',
+      [data.plate, bay.code, user.id, data.key],
+    )
+    const id = result.rows[0].id
+    await audit(db, user.id, 'enter', id)
+    return ticket(db, id)
+  })
+}
+export async function settle(pool: Pool, user: Actor, body: unknown) {
+  const data = exit.parse(body)
+  if (data.lost) requireAdmin(user)
+  return transaction(pool, async (db) => {
+    const {
+      rows: [row],
+    } = await db.query(
+      'SELECT exited,exit_key,received,penalty,collected_by FROM parkify.stays WHERE id=$1 FOR UPDATE',
+      [data.id],
+    )
+    if (!row) throw new Problem(404, 'Ticket not found.')
+    if (row.exited) {
+      if (row.exit_key !== data.key) throw new Problem(409, 'Already settled. Check the receipt.')
+      if (
+        row.received !== data.amount ||
+        !!row.penalty !== data.lost ||
+        row.collected_by !== user.id
+      )
+        throw duplicate()
+      return ticket(db, data.id)
+    }
+    const stay = await ticket(db, data.id)
+    const penalty = data.lost ? rates[stay.kind].lost : 0
+    if (stay.due + penalty !== data.amount)
+      throw new Problem(409, 'Price changed. Look up this ticket again.')
+    await db.query(
+      'UPDATE parkify.stays SET exited=clock_timestamp(),received=$1,penalty=$2,collected_by=$3,exit_key=$4 WHERE id=$5',
+      [data.amount, penalty, user.id, data.key, data.id],
+    )
+    await audit(db, user.id, data.lost ? 'lost-ticket' : 'exit', data.id)
+    return ticket(db, data.id)
+  })
+}
+export async function lookup(pool: Pool, body: unknown) {
+  const { query } = z.strictObject({ query: z.string().trim().max(40) }).parse(body)
+  const id = z.uuid().safeParse(query)
+  const { rows } = await pool.query(
+    selectStay + (id.success ? ' WHERE s.id=$1' : ' WHERE plate=$1 ORDER BY entered DESC LIMIT 10'),
+    [id.success ? id.data : plate.parse(query)],
+  )
+  if (!rows.length) throw new Problem(404, 'No tickets found.')
+  return rows.map(price)
+}
+export async function changeBay(pool: Pool, user: Actor, body: unknown) {
+  requireAdmin(user)
+  const { code, closed } = z
+    .strictObject({ code: z.string().min(1).max(40), closed: z.boolean() })
+    .parse(body)
+  return transaction(pool, async (db) => {
+    const found = await db.query('SELECT 1 FROM parkify.bays WHERE code=$1 FOR UPDATE', [code])
+    if (!found.rowCount) throw new Problem(404, 'Bay not found.')
+    const active = await db.query('SELECT 1 FROM parkify.stays WHERE bay=$1 AND exited IS NULL', [
+      code,
+    ])
+    if (active.rowCount) throw new Problem(409, 'Cannot close an occupied bay.')
+    await db.query('UPDATE parkify.bays SET closed=$1 WHERE code=$2', [closed, code])
+    await audit(db, user.id, closed ? 'close-bay' : 'open-bay', code)
+    return { ok: true }
+  })
+}
