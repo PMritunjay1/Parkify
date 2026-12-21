@@ -1,54 +1,79 @@
 import { Rules, BreakdownView } from './Pricing'
 import { useEffect, useState, useRef } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { Printer, Search, ArrowRight } from 'lucide-react'
-import { type Stay, type Kind } from '../shared/parking'
-import { VehiclePicker } from './Availability'
+import { Printer } from 'lucide-react'
+import { type Stay, type Kind, type AvailabilityRow } from '../shared/parking'
+import { VehiclePicker, labels } from './Availability'
 import { cash, api, message, time } from './client'
-function Ticket({ stay, lost }: { stay: Stay; lost: boolean }) {
-  const penalty = stay.exited ? stay.penalty : lost ? stay.lostFee : 0
+import { Camera } from './Camera'
+import { Checkout } from './Checkout'
+
+function Ticket({ stay, entry }: { stay: Stay; entry: boolean }) {
+  const valid = new Date(Date.parse(stay.entered) + 7 * 86400000).toISOString()
+  const weekly = stay.rate.policy === 'weekly'
   return (
-    <article className="ticket">
-      <div className="between">
-        <div>
-          <small>{stay.exited ? 'CASH RECEIPT' : 'PARKING TICKET'}</small>
-          <h2>{stay.plate}</h2>
-          {stay.lot} · Bay <b>{stay.bay}</b> · {stay.kind}
-        </div>
-        <QRCodeSVG value={stay.id} size={90} title="Ticket reference" />
-      </div>
-      <p>Entry · {time(stay.entered)}</p>
-      {stay.exited && <p>Exit · {time(stay.exited)}</p>}
-      <Rules rate={stay.rate} />
-      <BreakdownView
-        rate={stay.rate}
-        bill={stay.breakdown}
-        penalty={penalty}
-        received={stay.received}
-      />
-      <p className="ticketTotal">
-        {stay.exited ? 'Received' : 'Current fee'}{' '}
-        <b>{cash(stay.received ?? stay.due + penalty)}</b>
-      </p>
-      {!stay.exited && (
-        <small>Checked at {time(stay.pricedAt)}. The fee is verified again at exit.</small>
-      )}
+    <article className="ticket stub">
+      <h2>Parkify</h2>
+      <small>
+        {!stay.exited
+          ? 'PARKING TICKET'
+          : stay.demo
+            ? 'DEMO RECEIPT'
+            : stay.upi
+              ? 'UPI RECEIPT'
+              : stay.received
+                ? 'CASH RECEIPT'
+                : 'FREE EXIT'}
+      </small>
+      <h2>{stay.plate}</h2>
+      <div>{labels[stay.kind]}</div>
+      <p>Generated at · {time(stay.entered)}</p>
+      {weekly && <p>Valid till · {time(valid)}</p>}
+      <QRCodeSVG value={stay.id} size={176} marginSize={4} level="M" title="Scan at exit" />
+      <strong>{stay.lot}</strong>
+      <h2>Bay {stay.bay}</h2>
       <code>{stay.id}</code>
+      {entry ? (
+        <>
+          <Rules rate={stay.rate} />
+          <small>Keep this ticket for exit. Overstays continue at the hourly rate.</small>
+        </>
+      ) : (
+        <>
+          {stay.exited && <p>Exit · {time(stay.exited)}</p>}
+          {!stay.exited && weekly && Date.parse(stay.pricedAt) > Date.parse(valid) && (
+            <p>Overstay · Seven days exceeded. Additional hours included.</p>
+          )}
+          <BreakdownView
+            rate={stay.rate}
+            bill={stay.breakdown}
+            penalty={stay.penalty}
+            received={stay.demo ? null : stay.received}
+          />
+          <p className="ticketTotal">
+            {stay.exited ? 'Received' : 'Current fee'} <b>{cash(stay.received ?? stay.due)}</b>
+          </p>
+        </>
+      )}
       <button
         className="quiet"
         onClick={(event) => {
           const ticket = event.currentTarget.closest('article')!
           ticket.classList.add('printing')
-          window.print()
-          ticket.classList.remove('printing')
+          try {
+            window.print()
+          } finally {
+            ticket.classList.remove('printing')
+          }
         }}
       >
         <Printer size={17} />
-        Print
+        Print {stay.exited ? 'receipt' : 'ticket'}
       </button>
     </article>
   )
 }
+
 export function Gate({
   admin,
   kiosk,
@@ -58,180 +83,193 @@ export function Gate({
   kiosk: boolean
   mode: 'entry' | 'lookup'
 }) {
+  const entry = mode === 'entry'
   const [kind, choose] = useState<Kind>('Compact')
   const scanner = useRef<HTMLInputElement>(null)
   const [input, setInput] = useState('')
   const [rows, setRows] = useState<Stay[]>([])
-  const [lost, setLost] = useState(false)
-  const [key, setKey] = useState(() => crypto.randomUUID())
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (!busy && !rows.length) scanner.current?.focus()
-    if (!kiosk || busy || (!rows.length && !input && !error)) return
-    const timer = setTimeout(() => {
-      reset()
-      setInput('')
-    }, 45000)
-    return () => clearTimeout(timer)
-  }, [kiosk, rows, busy, input, error])
-  function reset() {
+  const [key, rekey] = useState(() => crypto.randomUUID())
+  const [error, fail] = useState('')
+  const [busy, wait] = useState(false)
+  const [opening, open] = useState(false)
+  const [held, hold] = useState(false)
+  const [rates, load] = useState<AvailabilityRow[]>([])
+  const [review, confirmPlate] = useState(false)
+  const [seconds, count] = useState(30)
+  const rate = rates.find((r) => r.kind === kind)?.rate
+  function next() {
     setRows([])
-    setLost(false)
-    setError('')
-    setKey(crypto.randomUUID())
+    setInput('')
+    fail('')
+    open(false)
+    hold(false)
+    confirmPlate(false)
+    rekey(crypto.randomUUID())
+    count(30)
+    choose('Compact')
   }
-  async function submit(stay?: Stay) {
-    setBusy(true)
-    setError('')
-    try {
-      if (stay) {
-        const amount = stay.due + (lost ? stay.lostFee : 0)
-        const receipt = await api<Stay>('exit', { key, id: stay.id, lost, amount })
-        setRows([receipt])
-      } else if (mode === 'entry') {
-        const ticket = await api<Stay>(
-          'entry',
-          input.trim().length === 36 ? { pass: input.trim() } : { plate: input, kind, key },
-        )
-        setRows([ticket])
-      } else {
-        setRows(await api<Stay[]>('lookup', { query: input }))
+  useEffect(() => {
+    if (!rows.length && !busy) scanner.current?.focus()
+    if (!entry || rows.length || busy) return
+    void api<AvailabilityRow[]>('lots')
+      .then(load)
+      .catch(() => load([]))
+  }, [entry, rows, busy])
+  useEffect(() => {
+    if (busy || held) return
+    if (entry && rows.length) {
+      const end = Date.now() + 30000
+      const tick = setInterval(() => count(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 500)
+      const timer = setTimeout(next, 30000)
+      return () => {
+        clearTimeout(timer)
+        clearInterval(tick)
       }
-      setLost(false)
-      setKey(crypto.randomUUID())
+    }
+    if (opening || (kiosk && (rows.length || input || error))) {
+      const timer = setTimeout(next, opening ? 12000 : 45000)
+      return () => clearTimeout(timer)
+    }
+  }, [rows, input, error, entry, busy, opening, held, kiosk])
+  async function submit(value: string) {
+    if (busy) return
+    wait(true)
+    fail('')
+    try {
+      if (entry) {
+        const stay = await api<Stay>(
+          'entry',
+          value.trim().length === 36 ? { pass: value.trim() } : { plate: value, kind, key },
+        )
+        setRows([stay])
+      } else setRows(await api<Stay[]>('lookup', { query: value }))
     } catch (e) {
-      setError(message(e))
+      fail(message(e))
     } finally {
-      setBusy(false)
+      wait(false)
     }
   }
+  const title = entry ? 'New entry' : 'Exit gate'
   return (
-    <section className="panel">
-      <h1>{mode === 'entry' ? 'New entry' : 'Exit gate'}</h1>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!busy) void submit()
-        }}
-      >
-        <small>
-          {mode === 'entry'
-            ? 'Scan an express pass with a USB QR reader or enter a plate and select the vehicle type. Press Enter to issue the ticket.'
-            : kiosk
-              ? 'Scan the ticket QR or type the ticket ID.'
-              : 'Enter a plate or scan the ticket ID with a QR reader to find the current fee.'}
-        </small>
-        <label>
-          {mode === 'entry'
-            ? 'Vehicle registration or express pass'
-            : kiosk
-              ? 'Ticket ID'
-              : 'Registration or ticket ID'}
-          <input
-            required
-            ref={scanner}
-            maxLength={40}
-            placeholder={
-              mode === 'entry'
-                ? 'Scan pass or type DL01AB1234'
+    <section className="panel lane">
+      {!rows.length ? (
+        <>
+          <h1>{title}</h1>
+          <Camera
+            plate={entry}
+            onRead={(value) => {
+              setInput(value)
+              fail('')
+              rekey(crypto.randomUUID())
+              if (entry) confirmPlate(true)
+              else void submit(value)
+            }}
+          />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void submit(input)
+            }}
+          >
+            <label>
+              {entry
+                ? 'Vehicle registration or express pass'
                 : kiosk
-                  ? 'Scan ticket'
-                  : 'Plate number or ticket ID'
-            }
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            value={input}
-            disabled={busy}
-            onChange={(e) => {
-              reset()
-              setInput(e.target.value)
-            }}
-          />
-        </label>
-        {mode === 'entry' && input.length !== 36 && (
-          <VehiclePicker
-            kind={kind}
-            choose={(k) => {
-              if (!busy) {
-                choose(k)
-                reset()
-              }
-            }}
-          />
-        )}
-        <button disabled={busy || (mode === 'entry' && !!rows.length)}>
-          {mode === 'entry' ? (
-            <>
-              Assign bay <ArrowRight size={18} />
-            </>
-          ) : (
-            <>
-              <Search size={18} />
-              Find tickets
-            </>
-          )}
-        </button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      {busy && <p role="status">Checking the parking record…</p>}
-      {rows.length > 0 && (
-        <p role="status">
-          {mode === 'entry'
-            ? 'Bay assigned. Print the ticket for the driver.'
-            : rows[0].exited
-              ? 'This ticket has been settled.'
-              : kiosk
-                ? 'Review the fee below.'
-                : 'Check the fee and collect payment before releasing the bay.'}
-        </p>
-      )}
-      {rows.map((stay) => (
-        <div key={stay.id}>
-          <Ticket stay={stay} lost={!stay.exited && lost} />
-          {mode === 'lookup' && !stay.exited && (
-            <div className="pay">
-              {admin && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={lost}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setLost(e.target.checked)
-                      setKey(crypto.randomUUID())
-                    }}
-                  />{' '}
-                  Lost ticket · add {cash(stay.lostFee)}
-                </label>
-              )}
-              {kiosk && stay.due > 0 ? (
-                <p>Take this ticket to the payment desk. Only staff can confirm cash payments.</p>
-              ) : (
-                <button disabled={busy} onClick={() => void submit(stay)}>
-                  {stay.due === 0 && !lost
-                    ? 'Free exit · release bay'
-                    : 'Confirm ' +
-                      cash(stay.due + (lost ? stay.lostFee : 0)) +
-                      ' received & release bay'}
-                </button>
-              )}
+                  ? 'Ticket ID'
+                  : 'Registration or ticket ID'}
+              <input
+                required
+                ref={scanner}
+                maxLength={40}
+                placeholder={
+                  entry
+                    ? 'Type DL01AB1234 or scan a pass'
+                    : kiosk
+                      ? 'Scan ticket'
+                      : 'Scan ticket or enter plate'
+                }
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                value={input}
+                disabled={busy}
+                onChange={(e) => {
+                  setInput(e.target.value)
+                  fail('')
+                  rekey(crypto.randomUUID())
+                }}
+              />
+            </label>
+            {entry && input.length !== 36 && (
+              <>
+                {review && (
+                  <strong>Check the plate and select the vehicle type before issuing.</strong>
+                )}
+                <VehiclePicker
+                  kind={kind}
+                  choose={(k) => {
+                    choose(k)
+                    rekey(crypto.randomUUID())
+                  }}
+                />
+                <div className="laneRate">
+                  <b>{labels[kind]} · Parking rates</b>
+                  {rate ? <Rules rate={rate} /> : <p>Loading prices. Refresh if unavailable.</p>}
+                </div>
+              </>
+            )}
+            {error && <p role="alert">{error}</p>}
+            <button disabled={busy || (entry && !rate && input.length !== 36)}>
+              {busy ? 'Checking…' : entry ? 'Assign bay & generate ticket' : 'Find tickets'}
+            </button>
+          </form>
+        </>
+      ) : (
+        <>
+          {opening && (
+            <div className="opening" role="status">
+              <strong>
+                {rows[0].demo
+                  ? 'Demo payment approved'
+                  : rows[0].received
+                    ? 'Payment confirmed'
+                    : 'Free exit confirmed'}
+              </strong>
+              <div className="arm" />
+              <b>Barrier opening · Simulation</b>
             </div>
           )}
-        </div>
-      ))}
-      {rows.length > 0 && (
-        <button
-          className="quiet"
-          onClick={() => {
-            reset()
-            setInput('')
-          }}
-          disabled={busy}
-        >
-          {mode === 'entry' ? 'Next vehicle' : 'Clear record'}
-        </button>
+          {entry && (
+            <div className="between">
+              <button onClick={next}>New entry</button>
+              <small>Auto reset in {seconds}s</small>
+            </div>
+          )}
+          {rows.map((stay) => (
+            <div key={stay.id}>
+              {!entry && !stay.exited && (
+                <Checkout
+                  stay={stay}
+                  admin={admin}
+                  kiosk={kiosk}
+                  hold={hold}
+                  paid={(receipt) => {
+                    hold(false)
+                    setRows([receipt])
+                    open(true)
+                  }}
+                />
+              )}
+              {!entry && stay.exited && !opening && <p>Already settled. Barrier remains closed.</p>}
+              <Ticket stay={stay} entry={entry} />
+            </div>
+          ))}
+          {!entry && (
+            <button className="quiet" disabled={held} onClick={next}>
+              Next vehicle
+            </button>
+          )}
+        </>
       )}
     </section>
   )

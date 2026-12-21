@@ -72,7 +72,7 @@ export function Admin({ refresh }: { refresh: () => void }) {
             <th>Date</th>
             <th>Entries</th>
             <th>Exits</th>
-            <th>Cash</th>
+            <th>Revenue</th>
           </tr>
         </thead>
         <tbody>

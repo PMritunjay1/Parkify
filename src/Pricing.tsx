@@ -11,7 +11,7 @@ function duration(ms: number) {
 export function Rules({ rate }: { rate: Tariff }) {
   return (
     <p className="rules">
-      {rate.policy === 'hourly_v2' ? (
+      {rate.policy !== 'hourly_v1' ? (
         <>
           Up to <b>{rate.graceMinutes} minutes free</b>. For longer stays,{' '}
         </>
@@ -19,7 +19,8 @@ export function Rules({ rate }: { rate: Tariff }) {
         <>Under one minute is free. For longer stays, </>
       )}
       {cash(rate.first)} covers the first hour from entry, then {cash(rate.next)} per additional
-      started hour.
+      started hour.{' '}
+      {rate.policy === 'weekly' && <b>Maximum {cash(rate.weeklyCap)} per seven days from entry.</b>}
       {rate.policy === 'hourly_v2' && (
         <>
           {' '}
@@ -74,7 +75,7 @@ export function BreakdownView({
           )}
           {bill.discount > 0 && (
             <div className="saving">
-              <dt>Daily cap savings</dt>
+              <dt>{rate.policy === 'weekly' ? 'Weekly' : 'Daily'} cap savings</dt>
               <dd>−{cash(bill.discount)}</dd>
             </div>
           )}
@@ -101,7 +102,8 @@ export function Estimator({ rate }: { rate: Tariff }) {
           <h2>Parking rates</h2>
           <Rules rate={rate} />
           <small>
-            Pay cash at exit. A lost ticket adds {cash(rate.lost)} once, outside the parking cap.
+            Pay at the exit gate. A lost ticket adds {cash(rate.lost)} once, outside the parking
+            cap.
           </small>
         </div>
         <div className="calculator">
@@ -112,7 +114,7 @@ export function Estimator({ rate }: { rate: Tariff }) {
               value={hours}
               onChange={(e) => setHours(Number(e.target.value))}
             >
-              {Array.from({ length: 73 }, (_, i) => (
+              {Array.from({ length: 169 }, (_, i) => (
                 <option key={i} value={i}>
                   {i} h
                 </option>

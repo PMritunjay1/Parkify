@@ -83,7 +83,10 @@ export function Express() {
   )
 }
 type History = {
-  items: (Pick<Stay, 'id' | 'plate' | 'bay' | 'entered' | 'exited' | 'received'> & {
+  items: (Pick<
+    Stay,
+    'id' | 'plate' | 'bay' | 'entered' | 'exited' | 'received' | 'demo' | 'upi'
+  > & {
     legacy_id: number | null
   })[]
   more: boolean
@@ -147,7 +150,13 @@ export function Records({ admin }: { admin: boolean }) {
             <b>
               {row.plate} · {row.bay}
             </b>
-            {row.received === null ? 'Parked' : cash(row.received)}
+            {row.received === null
+              ? 'Parked'
+              : row.demo
+                ? 'Demo · ₹0'
+                : row.received
+                  ? (row.upi ? 'UPI · ' : 'Cash · ') + cash(row.received)
+                  : 'Free exit'}
           </div>
           <p>
             {time(row.entered)} {row.exited && ' → ' + time(row.exited)}
@@ -195,7 +204,7 @@ export function Reports() {
   }, [])
   function csv() {
     const text = [
-      'IST date,Entries,Exits,Occupied at close or now,Cash INR',
+      'IST date,Entries,Exits,Occupied at close or now,Revenue INR',
       ...rows.map((r) => [r.day, r.entries, r.exits, r.occupied, r.cash / 100].join(',')),
     ].join('\r\n')
     const link = document.createElement('a')
@@ -219,7 +228,7 @@ export function Reports() {
       </div>
       {(['cash', 'occupied'] as const).map((key) => (
         <div key={key}>
-          <h2>{key === 'cash' ? 'Cash collected' : 'Occupied bays'}</h2>
+          <h2>{key === 'cash' ? 'Revenue collected' : 'Occupied bays'}</h2>
           {[...rows].reverse().map((r) => (
             <div className="bar" key={r.day}>
               <span>{r.day.slice(5)}</span>

@@ -2,8 +2,13 @@ import { Estimator } from './Pricing'
 import { CarFront, Bike, Truck, RefreshCw, Navigation, MapPin } from 'lucide-react'
 import { kinds, projected, recommend, type Kind, type AvailabilityRow } from '../shared/parking'
 import { Scene } from './Scene'
-const labels = { Compact: 'Car', Motorcycle: 'Motorcycle', Large: 'SUV / Van' }
-const icons = { Compact: CarFront, Motorcycle: Bike, Large: Truck }
+export const labels = {
+  Auto: 'Three-wheeler',
+  Compact: 'Car',
+  Motorcycle: 'Motorcycle',
+  Large: 'SUV / Van',
+}
+const icons = { Auto: CarFront, Compact: CarFront, Motorcycle: Bike, Large: Truck }
 export function VehiclePicker({ kind, choose }: { kind: Kind; choose: (k: Kind) => void }) {
   return (
     <div className="picker" aria-label="Vehicle type">
@@ -62,6 +67,9 @@ export function Availability({
               'Checking campus capacity…'
             )}
           </p>
+          <a className="fast" href="/entry_gate.html">
+            Generate ticket →
+          </a>{' '}
           <a className="fast" href="/express.html">
             Get express QR pass →
           </a>

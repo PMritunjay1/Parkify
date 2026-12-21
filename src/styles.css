@@ -170,6 +170,7 @@ em,
   margin: 25px 0 30px;
 }
 .picker {
+  flex-wrap: wrap;
   display: flex;
   gap: 4px;
   border: 1px solid var(--line);
@@ -684,6 +685,130 @@ summary {
   }
   .ticket .charges {
     font-size: 12px;
+  }
+}
+.reader,
+.settlement,
+.opening,
+.laneRate {
+  padding: 16px;
+  border-radius: 16px;
+  background: #eff6eb;
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+}
+.reader video {
+  display: block;
+  width: 100%;
+}
+.reader .view {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.view:after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 55%;
+  aspect-ratio: 1;
+  border: 2px solid var(--lime);
+  box-shadow: 0 0 0 100vw #002b2670;
+}
+.view.plate:after {
+  width: 90%;
+  aspect-ratio: 4;
+}
+.lane .picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  margin: 0;
+}
+.lane .picker button {
+  padding: 10px 3px;
+}
+.lane .rules,
+.stub p {
+  margin: 0;
+}
+.lane .stub {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  padding: 20px 12px;
+}
+.stub code {
+  margin: 6px 0;
+  word-break: break-all;
+}
+.stub .charges,
+.stub .ticketTotal {
+  width: 100%;
+}
+.stub button {
+  order: -1;
+  background: var(--pine);
+  color: white;
+}
+.stub h2 {
+  margin: 0;
+}
+.settlement svg,
+.settlement img {
+  margin: auto;
+  max-width: 100%;
+}
+.opening {
+  background: var(--pine);
+  color: white;
+  text-align: center;
+  justify-items: center;
+  overflow: hidden;
+}
+.arm {
+  width: 116px;
+  height: 12px;
+  margin: 80px 0 8px;
+  transform-origin: left center;
+  background: repeating-linear-gradient(45deg, white 0 12px, #eb5942 12px 24px);
+  animation: lift 1.4s ease-out forwards;
+}
+@keyframes lift {
+  to {
+    transform: rotate(-48deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arm {
+    animation-duration: 0s;
+  }
+}
+@media print {
+  .lane .stub {
+    max-width: 76mm;
+    padding: 2mm;
+    color: black;
+    border: 0;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .stub svg {
+    width: 38mm;
+    height: 38mm;
+  }
+  .stub code {
+    font-size: 9px;
+  }
+  .stub button,
+  .lane .settlement,
+  .opening {
+    display: none;
   }
 }
 .fast {

@@ -33,8 +33,9 @@ test('availability and simulated outage', async ({ page }) => {
   await page.getByLabel('Estimated stay minutes').selectOption('11')
   await expect(page.getByLabel('Estimated parking fee')).toHaveText('₹25')
   await page.getByLabel('Estimated stay hours').selectOption('24')
-  await expect(page.getByLabel('Estimated parking fee')).toHaveText('₹112')
-  await expect(page.getByText('Daily cap savings')).toBeVisible()
+  await expect(page.getByLabel('Estimated parking fee')).toHaveText('₹313')
+  await page.getByLabel('Estimated stay hours').selectOption('168')
+  await expect(page.getByText('Weekly cap savings')).toBeVisible()
   await page.setViewportSize({ width: 375, height: 812 })
   await page.getByText('Motorcycle', { exact: true }).click()
   await expect(page.getByText(/motorcycle spaces available/)).toBeVisible()
@@ -48,15 +49,19 @@ test('availability and simulated outage', async ({ page }) => {
 test('operator entry, QR lookup, settlement and logout', async ({ page }) => {
   await signIn(page, 'operator')
   await expect(page.getByText('Admin', { exact: true })).toHaveCount(0)
+  await page.clock.install()
   await page.getByLabel('Vehicle registration').fill('DL01AB2345')
-  await page.getByText('Assign bay').click()
+  await page.getByText(/Assign bay/).click()
   await expect(page.locator('.ticket svg').first()).toBeVisible()
   const id = await page.locator('code').innerText()
+  await page.clock.fastForward(30001)
+  await expect(page.getByLabel('Vehicle registration')).toHaveValue('')
+  await expect(page.locator('.ticket')).toHaveCount(0)
   await page.getByText('Search & exit').click()
   await page.getByLabel('Registration or ticket ID').fill(id)
   await page.getByText('Find tickets').click()
   await page.getByText(/release bay/).click()
-  await expect(page.getByText('CASH RECEIPT')).toBeVisible()
+  await expect(page.getByText('FREE EXIT')).toBeVisible()
   await expect(page.getByText('Within grace period')).toBeVisible()
   await expect(page.locator('.ticketTotal')).toContainText('₹0')
   await page.reload()
@@ -90,7 +95,7 @@ test('express pass, dedicated pages and manager reporting', async ({ page }) => 
   await page.getByLabel('Vehicle registration').fill(pass)
   await page.getByLabel('Vehicle registration').press('Enter')
   await expect(page.getByText('KA01AB8888')).toBeVisible()
-  await page.getByText('Next vehicle').click()
+  await page.getByRole('button', { name: 'New entry' }).click()
   await expect(page.getByLabel('Vehicle registration')).toBeFocused()
   await page.getByText('Sign out').click()
   await expect(page).toHaveURL(/\/$/)
@@ -101,4 +106,82 @@ test('express pass, dedicated pages and manager reporting', async ({ page }) => 
   const exportFile = page.waitForEvent('download')
   await page.getByText('Download CSV').click()
   expect((await exportFile).suggestedFilename()).toBe('parkify-week.csv')
+})
+test('on-device OCR and camera scan of the issued QR, no replay', async ({ page }) => {
+  test.setTimeout(90000)
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      value: async () => {
+        const c = document.createElement('canvas')
+        c.width = 960
+        c.height = 540
+        const ctx = c.getContext('2d')!
+        ctx.fillStyle = 'white'
+        ctx.fillRect(0, 0, 960, 540)
+        const qr = sessionStorage.getItem('qr')
+        if (qr) {
+          const image = new Image()
+          image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr)
+          await image.decode()
+          ctx.drawImage(image, 250, 40, 460, 460)
+        } else {
+          ctx.fillStyle = 'black'
+          ctx.textAlign = 'center'
+          ctx.font = 'bold 105px Arial'
+          ctx.fillText('KA12AB3456', 480, 305)
+        }
+        const stream = c.captureStream(5)
+        setInterval(() => ctx.fillRect(0, 0, 1, 1), 200)
+        return stream
+      },
+    })
+  })
+  await signIn(page, 'operator')
+  await page.getByText('Read number plate').click()
+  await page.waitForFunction(() => !!document.querySelector('video')?.videoWidth)
+  await page.getByText('Capture plate').click()
+  await expect(page.getByLabel('Vehicle registration')).toHaveValue('KA12AB3456', {
+    timeout: 20000,
+  })
+  await page.getByText('Three-wheeler', { exact: true }).click()
+  await page.getByText(/Assign bay/).click()
+  await expect(page.getByText(/Valid till/)).toBeVisible()
+  await page
+    .locator('.stub svg')
+    .first()
+    .evaluate((svg) => {
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+      sessionStorage.setItem('qr', svg.outerHTML)
+    })
+  await page.screenshot({ path: 'test-results/ticket.png', fullPage: true })
+  await page.getByText('Search & exit').click()
+  await page.getByText('Scan ticket QR').click()
+  await expect(page.getByText(/Total due/)).toBeVisible({ timeout: 10000 })
+  await page.getByText(/release bay/).click()
+  await expect(page.getByText(/Barrier opening/)).toBeVisible()
+  await page.getByText('Next vehicle').click()
+  await page.getByText('Scan ticket QR').click()
+  await expect(page.getByText(/Barrier remains closed/)).toBeVisible()
+})
+test('camera denial leaves manual lane working and paid demo exits show no revenue', async ({
+  page,
+}) => {
+  await signIn(page, 'operator')
+  await page.getByText('Search & exit').click()
+  await page.evaluate(() =>
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      value: async () => {
+        throw new Error('denied')
+      },
+    }),
+  )
+  await page.getByText('Scan ticket QR').click()
+  await expect(page.getByText(/Camera unavailable/)).toBeVisible()
+  await page.getByLabel('Registration or ticket ID').fill('DL01ZZ0001')
+  await page.getByText('Find tickets').click()
+  await page.getByText('Pay by UPI QR').click()
+  await expect(page.getByText(/No real payment/)).toBeVisible()
+  await page.getByText('Simulate successful payment').click()
+  await expect(page.getByText(/Barrier opening/)).toBeVisible()
+  await expect(page.locator('.ticketTotal')).toContainText('₹0')
 })
