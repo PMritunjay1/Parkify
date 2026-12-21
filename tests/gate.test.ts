@@ -207,6 +207,17 @@ test('messages are rate limited across requests and resolved by admin', async ()
   assert.equal((await call('resolve', { id: message.id }, admin)).status, 200)
   assert.equal((await (await call('messages', undefined, admin)).json()).length, 3)
 })
+test('session polling does not write a new row version', async () => {
+  const version = async () =>
+    (
+      await db.pool.query(
+        "SELECT s.xmin FROM parkify.sessions s JOIN parkify.staff u ON u.id=s.staff_id WHERE u.username='operator'",
+      )
+    ).rows[0].xmin
+  const prior = await version()
+  assert.equal((await (await call('session', undefined, operator)).json()).username, 'operator')
+  assert.equal(await version(), prior)
+})
 test('logout, role changes, idle timeout and absolute timeout take effect server-side', async () => {
   const extra = await signIn('admin')
   await call('logout', {}, extra)

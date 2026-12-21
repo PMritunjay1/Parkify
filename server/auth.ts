@@ -61,13 +61,13 @@ export async function login(pool: Pool, username: string, password: string, old:
 }
 export async function current(pool: Pool, token: string, touch: boolean): Promise<Actor | null> {
   if (!/^[a-f0-9]{64}$/.test(token)) return null
-  const { rows } = await pool.query(
-    `UPDATE parkify.sessions s SET touched_at=CASE WHEN $2 THEN now() ELSE touched_at END
- FROM parkify.staff u WHERE s.staff_id=u.id AND u.enabled AND s.digest=$1
- AND s.touched_at>now()-interval '30 minutes' AND s.created_at>now()-interval '8 hours'
- RETURNING u.id,u.username,u.role`,
-    [digest(token), touch],
-  )
+  const filter = `s.staff_id=u.id AND u.enabled AND s.digest=$1
+ AND s.touched_at>now()-interval '30 minutes' AND s.created_at>now()-interval '8 hours'`
+  const query = touch
+    ? `UPDATE parkify.sessions s SET touched_at=now() FROM parkify.staff u WHERE ${filter}
+ RETURNING u.id,u.username,u.role`
+    : `SELECT u.id,u.username,u.role FROM parkify.sessions s, parkify.staff u WHERE ${filter}`
+  const { rows } = await pool.query(query, [digest(token)])
   return rows[0] ?? null
 }
 export async function logout(pool: Pool, token: string) {

@@ -106,10 +106,13 @@ function App() {
     } catch {
       /* Storage may be unavailable in private browsing. */
     }
-    void refresh()
     void api<User | null>('session')
       .then(setUser)
       .catch(() => setNotice('Unable to check your session.'))
+  }, [])
+  useEffect(() => {
+    if (page !== 'lots') return
+    void refresh()
     const timer = setInterval(() => {
       if (!document.hidden) void refresh()
     }, 30000)
@@ -121,7 +124,7 @@ function App() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [refresh])
+  }, [refresh, page])
   useEffect(() => {
     const expired = () => {
       setUser(null)
@@ -129,18 +132,25 @@ function App() {
       setNotice('Your session ended. Please sign in again.')
     }
     window.addEventListener('expired', expired)
-    const timer = user
-      ? setInterval(async () => {
-          try {
-            const current = await api<User | null>('session')
-            if (!current || current.username !== user.username || current.role !== user.role)
-              expired()
-          } catch {
-            expired()
-          }
-        }, 30000)
-      : undefined
+    let mounted = true
+    const verify = async () => {
+      if (!user || document.hidden) return
+      try {
+        const current = await api<User | null>('session')
+        if (
+          mounted &&
+          (!current || current.username !== user.username || current.role !== user.role)
+        )
+          expired()
+      } catch {
+        if (mounted) expired()
+      }
+    }
+    const timer = user ? setInterval(verify, 60000) : undefined
+    document.addEventListener('visibilitychange', verify)
     return () => {
+      mounted = false
+      document.removeEventListener('visibilitychange', verify)
       clearInterval(timer)
       window.removeEventListener('expired', expired)
     }
