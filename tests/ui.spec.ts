@@ -3,13 +3,16 @@ async function signIn(page: Page, username: string) {
   await page.goto('/')
   await page.getByText('Staff login').click()
   await page.getByLabel('Username').fill(username)
-  await page.getByLabel('Password').fill(process.env.PARKIFY_TEST_PASSWORD!)
+  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD!)
   await page.getByText('Sign in', { exact: true }).click()
   await expect(page.getByText('New entry')).toBeVisible()
 }
 test('availability and simulated outage', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Estimated parking fee')).toHaveText('₹37')
+  await page.getByLabel('Estimated stay').selectOption('3')
+  await expect(page.getByLabel('Estimated parking fee')).toHaveText('₹49')
   await page.screenshot({ path: 'test-results/desktop.png', fullPage: true })
   await page.setViewportSize({ width: 375, height: 812 })
   await page.getByText('Motorcycle', { exact: true }).click()

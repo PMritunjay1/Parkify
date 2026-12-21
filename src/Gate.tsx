@@ -101,12 +101,20 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
           void submit()
         }}
       >
+        <small>
+          {mode === 'entry'
+            ? 'Enter the plate and choose a vehicle type. The next available bay is assigned automatically.'
+            : 'Enter a plate or scan the ticket ID with a QR reader to find the current fee.'}
+        </small>
         <label>
           {mode === 'entry' ? 'Vehicle registration' : 'Registration or ticket ID'}
           <input
             required
             maxLength={mode === 'entry' ? 24 : 40}
-            placeholder="DL01AB1234"
+            placeholder={mode === 'entry' ? 'DL01AB1234' : 'Plate number or ticket ID'}
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
             value={input}
             disabled={busy}
             onChange={(e) => {
@@ -140,6 +148,16 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
+      {busy && <p role="status">Checking the parking record…</p>}
+      {rows.length > 0 && (
+        <p role="status">
+          {mode === 'entry'
+            ? 'Bay assigned. Print the ticket for the driver.'
+            : rows[0].exited
+              ? 'This ticket has been settled.'
+              : 'Check the fee and collect payment before releasing the bay.'}
+        </p>
+      )}
       {rows.map((stay) => (
         <div key={stay.id}>
           <Ticket stay={stay} />
@@ -175,7 +193,7 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
           }}
           disabled={busy}
         >
-          Clear record
+          {mode === 'entry' ? 'Next vehicle' : 'Clear record'}
         </button>
       )}
     </section>

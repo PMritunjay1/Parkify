@@ -12,10 +12,14 @@ type Page = 'lots' | 'login' | 'gate' | 'admin' | 'contact'
 function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [show, setShow] = useState(false)
   const [sent, setSent] = useState(false)
   return (
     <section className="panel">
       <h1>{login ? 'Staff sign in' : 'Contact the team'}</h1>
+      {login && (
+        <p>Parking staff can sign in here. Drivers can check availability without an account.</p>
+      )}
       {sent ? (
         <p role="status">Message received. The parking team can follow up by email.</p>
       ) : (
@@ -49,10 +53,14 @@ function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }
                 <input
                   required
                   name="password"
-                  type="password"
+                  type={show ? 'text' : 'password'}
                   autoComplete="current-password"
                   maxLength={128}
                 />
+              </label>
+              <label>
+                <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />{' '}
+                Show password
               </label>
             </>
           ) : (
@@ -72,7 +80,9 @@ function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }
             </>
           )}
           {error && <p role="alert">{error}</p>}
-          <button disabled={busy}>{login ? 'Sign in' : 'Send message'}</button>
+          <button disabled={busy}>
+            {busy ? 'Please wait…' : login ? 'Sign in' : 'Send message'}
+          </button>
         </form>
       )}
     </section>

@@ -1,7 +1,16 @@
+import { useState } from 'react'
 import { CarFront, Bike, Truck, RefreshCw, Navigation, MapPin } from 'lucide-react'
-import { kinds, projected, recommend, type Kind, type AvailabilityRow } from '../shared/parking'
+import {
+  fee,
+  kinds,
+  projected,
+  recommend,
+  type Kind,
+  type AvailabilityRow,
+} from '../shared/parking'
 import { Scene } from './Scene'
 import { cash } from './client'
+const labels = { Compact: 'Car', Motorcycle: 'Motorcycle', Large: 'SUV / Van' }
 const icons = { Compact: CarFront, Motorcycle: Bike, Large: Truck }
 export function VehiclePicker({ kind, choose }: { kind: Kind; choose: (k: Kind) => void }) {
   return (
@@ -11,7 +20,7 @@ export function VehiclePicker({ kind, choose }: { kind: Kind; choose: (k: Kind) 
         return (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => choose(k)}>
             <Icon size={19} />
-            {k}
+            {labels[k]}
           </button>
         )
       })}
@@ -33,6 +42,7 @@ export function Availability({
   updated: Date | null
   error: string
 }) {
+  const [hours, setHours] = useState(2)
   const visible = lots.filter((l) => l.kind === kind)
   const rate = visible[0]?.rate
   const total = visible.reduce((sum, l) => sum + l.total, 0)
@@ -53,7 +63,7 @@ export function Availability({
           <p>
             {ready ? (
               <>
-                <strong>{free}</strong> of {total} {kind.toLowerCase()} spaces available
+                <strong>{free}</strong> of {total} {labels[kind].toLowerCase()} spaces available
               </>
             ) : error ? (
               'Live counts unavailable'
@@ -66,7 +76,7 @@ export function Availability({
       </section>
       <div className="between toolbar">
         <VehiclePicker kind={kind} choose={choose} />
-        <button className="quiet" onClick={refresh}>
+        <button className="quiet" title="Refresh availability" onClick={refresh}>
           <RefreshCw size={15} />
           {ready
             ? 'Updated ' +
@@ -125,12 +135,37 @@ export function Availability({
       )}
       {ready && rate && (
         <section className="rates">
-          <h2>Parking rates</h2>
-          <p>
-            {cash(rate.first)} for the first hour · {cash(rate.next)} per additional started hour ·{' '}
-            {cash(rate.lost)} lost ticket fee
-          </p>
-          <small>Under one minute is free. Pay cash at the exit gate.</small>
+          <div className="estimate">
+            <div>
+              <h2>Parking rates</h2>
+              <p>
+                {cash(rate.first)} for the first hour · {cash(rate.next)} per additional started
+                hour · {cash(rate.lost)} lost ticket fee
+              </p>
+              <small>Under one minute is free. Pay cash at the exit gate.</small>
+            </div>
+            <div className="calculator">
+              <label>
+                Estimated stay
+                <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
+                  {Array.from({ length: 24 }, (_, i) => (
+                    <option key={i} value={i + 1}>
+                      {i + 1} {i ? 'hours' : 'hour'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <output aria-label="Estimated parking fee">{cash(fee(rate, hours * 3600000))}</output>
+            </div>
+          </div>
+          <details>
+            <summary>First visit? How parking works</summary>
+            <p>
+              Choose your vehicle type to check available spaces. The gate operator assigns your bay
+              when you arrive. Keep the QR ticket and show it at the exit. If you lose it, ask the
+              operator for help with your registration number.
+            </p>
+          </details>
         </section>
       )}
     </>

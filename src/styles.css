@@ -561,3 +561,59 @@ td {
     visibility: hidden;
   }
 }
+.estimate,
+.calculator {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.calculator {
+  padding: 14px 20px;
+  background: #f0f6ed;
+  border-radius: 14px;
+  min-width: 240px;
+}
+.calculator select {
+  font-size: 15px;
+  min-width: 115px;
+  padding: 10px;
+}
+.calculator output {
+  font-size: 25px;
+  font-weight: 800;
+}
+details {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+summary {
+  font-size: 15px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.panel [role='status'] {
+  color: var(--green);
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .estimate {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .calculator {
+    min-width: 0;
+  }
+  .nav,
+  .quiet {
+    min-height: 44px;
+  }
+}
+@media (max-width: 450px) {
+  .cards h3,
+  .cards .best h3 {
+    position: static;
+    margin-top: 10px;
+  }
+}
