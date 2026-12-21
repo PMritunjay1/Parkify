@@ -686,3 +686,67 @@ summary {
     font-size: 12px;
   }
 }
+.fast {
+  display: inline-block;
+  margin-top: 20px;
+  background: var(--lime);
+  border-radius: 12px;
+  color: var(--pine);
+  padding: 13px 18px;
+  text-decoration: none;
+  font-weight: 800;
+}
+.express {
+  text-align: center;
+}
+.bar {
+  display: grid;
+  grid-template-columns: 55px 1fr 95px;
+  gap: 12px;
+  align-items: center;
+  margin: 8px 0;
+}
+.bar b {
+  text-align: right;
+}
+.bar meter {
+  margin: 0;
+}
+.wide article {
+  margin: 10px 0;
+}
+nav {
+  flex-wrap: wrap;
+  gap: 1px;
+}
+.nav {
+  font-weight: 700;
+}
+@media (max-width: 1070px) {
+  header .wrap {
+    flex-wrap: wrap;
+    padding: 12px 0;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+@media print {
+  body:has(.bar) main *,
+  body:has(.bar) main {
+    visibility: visible;
+  }
+  body:has(.bar) header,
+  body:has(.bar) footer,
+  body:has(.bar) button {
+    display: none;
+  }
+  body:has(.bar) main {
+    padding: 0;
+  }
+  .bar {
+    print-color-adjust: exact;
+  }
+}

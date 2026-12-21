@@ -4,11 +4,43 @@ import { LockKeyhole, LogOut } from 'lucide-react'
 import '@fontsource-variable/manrope/index.css'
 import './styles.css'
 import { Availability } from './Availability'
+import { Express, Records, Reports } from './Operations'
 import { Gate } from './Gate'
 import { Admin } from './Admin'
 import { api, message } from './client'
 import type { User, Kind, AvailabilityRow } from '../shared/parking'
-type Page = 'lots' | 'login' | 'gate' | 'admin' | 'contact'
+const routes = {
+  lots: 'index',
+  login: 'login',
+  gate: 'entry_gate',
+  exit: 'exit_gate',
+  admin: 'admin_dashboard',
+  records: 'records_search',
+  reports: 'reports_page',
+  express: 'express',
+  contact: 'contact',
+}
+type Page = keyof typeof routes
+const path = (page: Page) => (page === 'lots' ? '/' : '/' + routes[page] + '.html')
+const page =
+  (Object.keys(routes) as Page[]).find(
+    (p) => routes[p] === location.pathname.slice(1).replace(/\.html$/, ''),
+  ) ?? 'lots'
+const go = (target: Page) => location.assign(path(target))
+const home: Record<User['role'], Page> = {
+  admin: 'admin',
+  manager: 'reports',
+  records: 'records',
+  operator: 'gate',
+  kiosk: 'gate',
+}
+function allowed(user: User, target: Page) {
+  return (
+    user.role === 'admin' ||
+    target === home[user.role] ||
+    (target === 'exit' && ['operator', 'kiosk'].includes(user.role))
+  )
+}
 function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -89,7 +121,7 @@ function Form({ login, onLogin }: { login: boolean; onLogin: (u: User) => void }
   )
 }
 function App() {
-  const [page, go] = useState<Page>('lots')
+  const [ready, setReady] = useState(false)
   const [kind, choose] = useState<Kind>('Compact')
   const [lots, setLots] = useState<AvailabilityRow[]>([])
   const [updated, setUpdated] = useState<Date | null>(null)
@@ -119,6 +151,7 @@ function App() {
     void api<User | null>('session')
       .then(setUser)
       .catch(() => setNotice('Unable to check your session.'))
+      .finally(() => setReady(true))
   }, [])
   useEffect(() => {
     if (page !== 'lots') return
@@ -184,7 +217,11 @@ function App() {
           </button>
           <nav>
             {nav('lots', 'Availability')}
-            {user && nav('gate', 'Gate console')}
+            {!user && nav('express', 'Express pass')}
+            {user && allowed(user, 'gate') && nav('gate', 'Entry')}
+            {user && allowed(user, 'exit') && nav('exit', 'Search & exit')}
+            {user && allowed(user, 'records') && nav('records', 'Records')}
+            {user && allowed(user, 'reports') && nav('reports', 'Reports')}
             {user?.role === 'admin' && nav('admin', 'Admin')}
             {nav('contact', 'Contact')}
           </nav>
@@ -216,22 +253,39 @@ function App() {
       <main className="wrap">
         {notice && <p role="alert">{notice}</p>}
         {page === 'lots' && <Availability {...{ lots, kind, choose, updated, refresh, error }} />}
-        {(page === 'contact' || page === 'login') && (
+        {page === 'express' && <Express />}
+        {ready &&
+          user &&
+          !['login', 'lots', 'express', 'contact'].includes(page) &&
+          !allowed(user, page) && <p role="alert">This account cannot access that page.</p>}
+        {(page === 'contact' ||
+          page === 'login' ||
+          (ready && !user && !['lots', 'express'].includes(page))) && (
           <Form
             key={page}
-            login={page === 'login'}
+            login={page !== 'contact'}
             onLogin={(u) => {
               setNotice('')
               setUser(u)
-              go('gate')
+              go(allowed(u, page) ? (page === 'login' ? home[u.role] : page) : home[u.role])
             }}
           />
         )}
-        {page === 'gate' && user && <Gate admin={user.role === 'admin'} refresh={refresh} />}
+        {(page === 'gate' || page === 'exit') && user && allowed(user, page) && (
+          <Gate
+            mode={page === 'gate' ? 'entry' : 'lookup'}
+            kiosk={user.role === 'kiosk'}
+            admin={user.role === 'admin'}
+          />
+        )}
+        {page === 'records' && user && allowed(user, page) && (
+          <Records admin={user.role === 'admin'} />
+        )}
+        {page === 'reports' && user && allowed(user, page) && <Reports />}
         {page === 'admin' && user?.role === 'admin' && <Admin refresh={refresh} />}
       </main>
       <footer className="wrap between">
-        <span>Parkify · Campus parking</span>
+        <span>Parkify · Parking operations</span>
         {user ? (
           <span>
             {user.username} · {user.role}

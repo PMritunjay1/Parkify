@@ -1,3 +1,4 @@
+import { Activity } from './Operations'
 import { useCallback, useState, useEffect } from 'react'
 import type { Bay, Message, Report } from '../shared/parking'
 import { api, cash, message } from './client'
@@ -36,6 +37,23 @@ export function Admin({ refresh }: { refresh: () => void }) {
   useEffect(() => {
     void load()
   }, [load])
+  useEffect(() => {
+    if (busy) return
+    let cancelled = false
+    const timer = setInterval(async () => {
+      if (document.hidden) return
+      try {
+        const updated = await api<Bay[]>('bays')
+        if (!cancelled) setBays(updated)
+      } catch (e) {
+        if (!cancelled) setError(message(e))
+      }
+    }, 30000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [busy])
   const selected = lot || bays[0]?.lot
   return (
     <section className="panel wide">
@@ -46,6 +64,7 @@ export function Admin({ refresh }: { refresh: () => void }) {
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
+      <Activity bays={bays} />
       <h2>Last seven days · IST</h2>
       <table>
         <thead>

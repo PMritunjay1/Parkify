@@ -5,7 +5,18 @@ async function signIn(page: Page, username: string) {
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD!)
   await page.getByText('Sign in', { exact: true }).click()
-  await expect(page.getByText('New entry')).toBeVisible()
+  await expect(
+    page.getByRole('heading', {
+      name:
+        username === 'admin'
+          ? 'Administration'
+          : username === 'manager'
+            ? 'Weekly reports'
+            : username === 'records'
+              ? 'Ticket records'
+              : 'New entry',
+    }),
+  ).toBeVisible()
 }
 test('availability and simulated outage', async ({ page }) => {
   await page.goto('/')
@@ -50,6 +61,7 @@ test('operator entry, QR lookup, settlement and logout', async ({ page }) => {
   await expect(page.locator('.ticketTotal')).toContainText('₹0')
   await page.reload()
   await page.getByText('Sign out').click()
+  await expect(page).toHaveURL(/\/$/)
   await page.reload()
   await expect(page.getByText('Staff login')).toBeVisible()
   await expect(page.getByText('Gate console')).toHaveCount(0)
@@ -62,10 +74,31 @@ test('admin reports, maintenance and inbox', async ({ page }) => {
   await page.getByText('Send message').click()
   await expect(page.getByRole('status')).toBeVisible()
   await signIn(page, 'admin')
-  await page.getByText('Admin', { exact: true }).click()
+  await expect(page).toHaveURL(/admin_dashboard/)
   await expect(page.locator('tbody tr')).toHaveCount(7)
   await page.locator('.bays button:enabled').first().click()
   await expect(page.locator('.closed')).toHaveCount(1)
   await page.getByText('Resolve', { exact: true }).click()
   await expect(page.getByText('No open messages.')).toBeVisible()
+})
+test('express pass, dedicated pages and manager reporting', async ({ page }) => {
+  await page.goto('/express.html')
+  await page.getByLabel('Vehicle registration').fill('KA01AB8888')
+  await page.getByText('Generate QR pass').click()
+  const pass = await page.locator('code').innerText()
+  await signIn(page, 'operator')
+  await page.getByLabel('Vehicle registration').fill(pass)
+  await page.getByLabel('Vehicle registration').press('Enter')
+  await expect(page.getByText('KA01AB8888')).toBeVisible()
+  await page.getByText('Next vehicle').click()
+  await expect(page.getByLabel('Vehicle registration')).toBeFocused()
+  await page.getByText('Sign out').click()
+  await expect(page).toHaveURL(/\/$/)
+  await signIn(page, 'manager')
+  await page.reload()
+  await expect(page.getByText('Weekly reports')).toBeVisible()
+  await expect(page.locator('meter')).toHaveCount(14)
+  const exportFile = page.waitForEvent('download')
+  await page.getByText('Download CSV').click()
+  expect((await exportFile).suggestedFilename()).toBe('parkify-week.csv')
 })

@@ -45,7 +45,7 @@ export function Availability({
       <section className="hero">
         <div>
           <div className="tag">
-            <MapPin size={15} /> IIIT CAMPUS
+            <MapPin size={15} /> LIVE PARKING
           </div>
           <h1>
             Find a place <br />
@@ -62,6 +62,9 @@ export function Availability({
               'Checking campus capacity…'
             )}
           </p>
+          <a className="fast" href="/express.html">
+            Get express QR pass →
+          </a>
         </div>
         <Scene />
       </section>

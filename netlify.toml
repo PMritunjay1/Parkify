@@ -20,23 +20,3 @@
   for = "/assets/*"
   [headers.values]
     Cache-Control = "public,max-age=31536000,immutable"
-[[redirects]]
-  from = "/admin_dashboard.html"
-  to = "/"
-  status = 302
-[[redirects]]
-  from = "/entry_gate.html"
-  to = "/"
-  status = 302
-[[redirects]]
-  from = "/exit_gate.html"
-  to = "/"
-  status = 302
-[[redirects]]
-  from = "/records_search.html"
-  to = "/"
-  status = 302
-[[redirects]]
-  from = "/reports_page.html"
-  to = "/"
-  status = 302

@@ -1,5 +1,5 @@
 import { Rules, BreakdownView } from './Pricing'
-import { useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Printer, Search, ArrowRight } from 'lucide-react'
 import { type Stay, type Kind } from '../shared/parking'
@@ -49,15 +49,32 @@ function Ticket({ stay, lost }: { stay: Stay; lost: boolean }) {
     </article>
   )
 }
-export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }) {
-  const [mode, setMode] = useState<'entry' | 'lookup'>('entry')
+export function Gate({
+  admin,
+  kiosk,
+  mode,
+}: {
+  admin: boolean
+  kiosk: boolean
+  mode: 'entry' | 'lookup'
+}) {
   const [kind, choose] = useState<Kind>('Compact')
+  const scanner = useRef<HTMLInputElement>(null)
   const [input, setInput] = useState('')
   const [rows, setRows] = useState<Stay[]>([])
   const [lost, setLost] = useState(false)
   const [key, setKey] = useState(() => crypto.randomUUID())
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!busy && !rows.length) scanner.current?.focus()
+    if (!kiosk || busy || (!rows.length && !input && !error)) return
+    const timer = setTimeout(() => {
+      reset()
+      setInput('')
+    }, 45000)
+    return () => clearTimeout(timer)
+  }, [kiosk, rows, busy, input, error])
   function reset() {
     setRows([])
     setLost(false)
@@ -72,11 +89,12 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
         const amount = stay.due + (lost ? stay.lostFee : 0)
         const receipt = await api<Stay>('exit', { key, id: stay.id, lost, amount })
         setRows([receipt])
-        refresh()
       } else if (mode === 'entry') {
-        const ticket = await api<Stay>('entry', { plate: input, kind, key })
+        const ticket = await api<Stay>(
+          'entry',
+          input.trim().length === 36 ? { pass: input.trim() } : { plate: input, kind, key },
+        )
         setRows([ticket])
-        refresh()
       } else {
         setRows(await api<Stay[]>('lookup', { query: input }))
       }
@@ -90,40 +108,37 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
   }
   return (
     <section className="panel">
-      <h1>Gate console</h1>
-      <div className="picker">
-        {(['entry', 'lookup'] as const).map((x) => (
-          <button
-            key={x}
-            disabled={busy}
-            aria-pressed={mode === x}
-            onClick={() => {
-              setMode(x)
-              setInput('')
-              reset()
-            }}
-          >
-            {x === 'entry' ? 'New entry' : 'Search & exit'}
-          </button>
-        ))}
-      </div>
+      <h1>{mode === 'entry' ? 'New entry' : 'Exit gate'}</h1>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          void submit()
+          if (!busy) void submit()
         }}
       >
         <small>
           {mode === 'entry'
-            ? 'Enter the plate and choose a vehicle type. The next available bay is assigned automatically.'
-            : 'Enter a plate or scan the ticket ID with a QR reader to find the current fee.'}
+            ? 'Scan an express pass with a USB QR reader or enter a plate and select the vehicle type. Press Enter to issue the ticket.'
+            : kiosk
+              ? 'Scan the ticket QR or type the ticket ID.'
+              : 'Enter a plate or scan the ticket ID with a QR reader to find the current fee.'}
         </small>
         <label>
-          {mode === 'entry' ? 'Vehicle registration' : 'Registration or ticket ID'}
+          {mode === 'entry'
+            ? 'Vehicle registration or express pass'
+            : kiosk
+              ? 'Ticket ID'
+              : 'Registration or ticket ID'}
           <input
             required
-            maxLength={mode === 'entry' ? 24 : 40}
-            placeholder={mode === 'entry' ? 'DL01AB1234' : 'Plate number or ticket ID'}
+            ref={scanner}
+            maxLength={40}
+            placeholder={
+              mode === 'entry'
+                ? 'Scan pass or type DL01AB1234'
+                : kiosk
+                  ? 'Scan ticket'
+                  : 'Plate number or ticket ID'
+            }
             autoCapitalize="characters"
             autoComplete="off"
             spellCheck={false}
@@ -135,7 +150,7 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
             }}
           />
         </label>
-        {mode === 'entry' && (
+        {mode === 'entry' && input.length !== 36 && (
           <VehiclePicker
             kind={kind}
             choose={(k) => {
@@ -167,7 +182,9 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
             ? 'Bay assigned. Print the ticket for the driver.'
             : rows[0].exited
               ? 'This ticket has been settled.'
-              : 'Check the fee and collect payment before releasing the bay.'}
+              : kiosk
+                ? 'Review the fee below.'
+                : 'Check the fee and collect payment before releasing the bay.'}
         </p>
       )}
       {rows.map((stay) => (
@@ -189,9 +206,17 @@ export function Gate({ admin, refresh }: { admin: boolean; refresh: () => void }
                   Lost ticket · add {cash(stay.lostFee)}
                 </label>
               )}
-              <button disabled={busy} onClick={() => void submit(stay)}>
-                Confirm {cash(stay.due + (lost ? stay.lostFee : 0))} received &amp; release bay
-              </button>
+              {kiosk && stay.due > 0 ? (
+                <p>Take this ticket to the payment desk. Only staff can confirm cash payments.</p>
+              ) : (
+                <button disabled={busy} onClick={() => void submit(stay)}>
+                  {stay.due === 0 && !lost
+                    ? 'Free exit · release bay'
+                    : 'Confirm ' +
+                      cash(stay.due + (lost ? stay.lostFee : 0)) +
+                      ' received & release bay'}
+                </button>
+              )}
             </div>
           )}
         </div>
