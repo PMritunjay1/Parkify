@@ -18,7 +18,7 @@ Use an isolated staging project first. Use a schema owner credential only in an 
 
 ## Pricing changes
 
-For a new hourly price, the owner inserts a tariff with the exact vehicle class, an explicit UTC effective time, and first, subsequent and lost-ticket amounts in paise. Existing records retain their tariff IDs. Check the new row in staging and confirm an earlier ticket still shows the previous quote. Corrections require a new effective row. Do not grant pricing writes to the web login.
+For a new hourly price, the owner inserts a tariff with the exact vehicle class, an explicit UTC effective time, and first, subsequent and lost-ticket amounts in paise. Include policy hourly_v2, grace_minutes and daily_cap_paise for capped hourly billing. Omitting the policy selects the original hourly_v1 behavior. For an upgrade from version 002, apply migration 003 first, deploy the dual-policy code and then apply 004. Record each migration name in parkify.schema_versions in its transaction. A fresh installation can run all versions together. Existing records retain their tariff IDs. Check the new row in staging and confirm an earlier ticket still shows the previous quote. Corrections require a new effective row. Do not grant pricing writes to the web login.
 
 ## Rehearse the migration
 

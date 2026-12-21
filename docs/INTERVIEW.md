@@ -40,6 +40,19 @@ Staff accounts are provisioned out of band. Passwords use salted scrypt. The bro
 
 Provider DDoS filtering, edge limits and database quotas address different failure modes. Many students may share one campus NAT. Test thresholds and monitor 429s before rollout. Per-account throttles can temporarily block a legitimate user. A distributed flood still requires provider support. The system has no guarantee against all outages.
 
+## How do you calculate a ticket in constant time?
+
+Store prices in integer paise. For a new ticket return zero parking cost through 10 minutes. Otherwise round the elapsed duration up to H whole hours from entry. Let F be the first-hour fee, R the additional-hour fee, C the daily maximum and L = max(0, H − 24).
+
+- The first window costs min(C, F + min(H − 1, 23) × R).
+- Complete later windows cost floor(L / 24) × min(C, 24 × R).
+- The partial final window costs min(C, (L mod 24) × R).
+- Sum these and add one authorized lost-ticket fee if applicable.
+
+This uses constant time and space even for a year-long stay. Midnight has no special meaning. Only the first window gets the grace period and first-hour charge. For example, a car at 8 hours would cost ₹109 before the cap. The receipt shows ₹9 saved and ₹100 payable. At 25 hours the second window adds ₹12.
+
+The browser estimates. PostgreSQL supplies the time and immutable tariff. The server locks the ticket, recalculates and rejects an outdated amount with 409. A receipt uses its recorded exit time and recorded amount. Tests compare the closed-form calculation with charging hour by hour for 240 hours per fixture.
+
 ## What would you demonstrate?
 
 1. Show two vehicle types and explain the recommendation.

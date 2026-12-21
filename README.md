@@ -15,6 +15,18 @@ npm run dev
 
 Open http://127.0.0.1:5173 and use **Staff login**. The local usernames are **operator** and **admin**. Enter DL01AB2345, print the ticket and paste its reference into **Search & exit**. Use a fresh admin login to inspect the seven-day report, close a free bay, or resolve a support request. Stop with Ctrl+C. Each run starts fresh.
 
+## How tickets are priced
+
+The first 10 minutes are free on new tickets. Once a stay exceeds 10 minutes, billing starts from entry. Each additional started hour counts in full. Each 24-hour window starts at the entry time or its anniversary. The first-hour price applies once per ticket.
+
+| Vehicle    | First hour | Each additional hour | Maximum per 24 hours | Lost ticket |
+| ---------- | ---------: | -------------------: | -------------------: | ----------: |
+| Motorcycle |        ₹10 |                   ₹5 |                  ₹40 |        ₹100 |
+| Car        |        ₹25 |                  ₹12 |                 ₹100 |        ₹250 |
+| SUV or van |        ₹50 |                  ₹25 |                 ₹200 |        ₹500 |
+
+A car costs ₹0 at 10 minutes, ₹25 at 11 minutes, ₹37 at 61 minutes, ₹100 at 8 hours and ₹112 at 25 hours. A lost-ticket fee is added once outside the cap by an administrator. Older tickets keep their original hourly tariff, including its shorter grace period and uncapped pricing.
+
 ## Architecture
 
 [View the architecture and database diagram](docs/ARCHITECTURE.md) · [Download the offline walkthrough](https://raw.githubusercontent.com/PMritunjay1/Parkify/main/docs/architecture.html) · [Free-tier deployment plan](docs/PLAN.md)

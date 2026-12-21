@@ -69,6 +69,9 @@ erDiagram
     int first_paise
     int next_paise
     int lost_paise
+    text policy
+    int grace_minutes
+    int daily_cap_paise
   }
   STAYS {
     uuid id PK
@@ -125,7 +128,7 @@ erDiagram
 
 - Nine application tables plus an owner-only migration ledger. Messages can be anonymous to the account system. Quota keys use digests. Audit subjects may be a staff, ticket, bay or message reference, so only the actor has a foreign key.
 - One stay holds zero or one cash receipt. A database check keeps the settlement fields together. The app records integer paise. Partial unique indexes enforce one open stay per plate and per bay. Closed receipts are immutable through normal updates. Online settlement would require a separate ledger of attempts, events and reversals.
-- One row per tariff version, unique on vehicle class and start time. Admission selects the latest eligible version at the entry timestamp and pins it to the stay. Policy changes insert a new row. The first minute and hourly rounding logic are implemented in shared/parking.ts.
+- One row per tariff version, unique on vehicle class and start time. Admission selects the latest eligible version at the entry timestamp and pins it to the stay. Policy changes insert a new row. The estimator and settlement share [one calculation](../shared/billing.ts). Each version records its rounding policy, grace window and cap. Settlement uses the same PostgreSQL timestamp for pricing and exit, so an hour boundary cannot fall between those steps.
 - A plate is an observation on the stay. We store no separate driver profile, owner address or location history. Registration formats are limited to the supported conventional and BH patterns. The app cannot validate legal vehicle ownership.
 - Physical capacity equals the count of open bays. Availability equals capacity minus open stays on those bays. No second occupancy flag needs synchronization. A missed physical event still requires human reconciliation.
 
