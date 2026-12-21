@@ -4,7 +4,7 @@ A campus parking system that coordinates concurrent gates and explains how it ch
 
 ![Parkify availability screen with synthetic campus activity](docs/dashboard.png)
 
-[Staff signup, permissions, live map and reports](docs/STAFF.md) · [Historical feature audit and clean routes](docs/FEATURE-AUDIT.md)
+[Staff signup, permissions, live map and reports](docs/STAFF.md) · [Historical feature audit and clean routes](docs/FEATURE-AUDIT.md) · [Vision and verification](docs/VISION.md)
 
 ## Try it locally
 
