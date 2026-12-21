@@ -1,6 +1,6 @@
 # Staff access and operations
 
-Open [staff login](https://parkify-iiit.netlify.app/login.html). Existing admin and operator usernames still work. The role is read from the staff account at each request.
+Open [staff login](https://parkify-iiit.netlify.app/login). Existing admin and operator usernames still work. The role is read from the staff account at each request.
 
 | Display name | Internal role | Scope                                                                                                               |
 | ------------ | ------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -20,7 +20,7 @@ Records is a read-only human role for audits. Kiosk is a terminal identity. Neit
 4. A supervisor opens Managers in Administration or Attendants under Weekly reports and selects Refresh team. Confirm employment independently of email possession. Approve or reject the request. A database function checks the supervisor's current role. Each active manager needs a unique seat numbered 1 or 2. This also protects concurrent approvals. The existing manager uses one seat.
 5. The open tab checks every ten seconds and signs in after approval. If closed, sign in with the email and original password after approval. The generated user ID appears in the footer and staff list. No passwords are saved in browser storage.
 
-Default sessions end after 30 minutes idle or eight hours absolute, with a session cookie. Remember me is for private devices only and extends these limits to 12 hours idle and seven days absolute. Suspending access revokes sessions. Reactivation requires a new login. Rejected, abandoned or expired registrations can require administrator cleanup in both Identity and the application table before a new application. Never delete an active staff record to clear an application.
+Default sessions end after 30 minutes idle or eight hours absolute, with a session cookie. Each account retains up to five recent sessions. Automatic polling does not extend idle time. Remember me is for private devices only and extends these limits to 12 hours idle and seven days absolute. Suspending access revokes sessions. Reactivation requires a new login. Rejected, abandoned or expired registrations can require administrator cleanup in both Identity and the application table before a new application. Never delete an active staff record to clear an application.
 
 ## Live map and reports
 

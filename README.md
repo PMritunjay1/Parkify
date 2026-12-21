@@ -4,7 +4,7 @@ A campus parking system that coordinates concurrent gates and explains how it ch
 
 ![Parkify availability screen with synthetic campus activity](docs/dashboard.png)
 
-[Staff signup, permissions, live map and reports](docs/STAFF.md)
+[Staff signup, permissions, live map and reports](docs/STAFF.md) · [Historical feature audit and clean routes](docs/FEATURE-AUDIT.md)
 
 ## Try it locally
 
@@ -19,7 +19,7 @@ Open http://127.0.0.1:5173 and use **Staff login**. The local usernames are **op
 
 ## How tickets are priced
 
-[Open the entry gate](https://parkify-iiit.netlify.app/entry_gate.html) and [exit gate](https://parkify-iiit.netlify.app/exit_gate.html) on separate devices. Sign in as operator. Read a number plate with the camera or type it, confirm the class, issue the ticket and print it. The screen resets after 30 seconds. Scan the printed QR at exit. See [camera and checkout instructions](docs/LANES.md).
+[Open the entry gate](https://parkify-iiit.netlify.app/entry) and [exit gate](https://parkify-iiit.netlify.app/exit) on separate devices. Sign in as operator. Read a number plate with the camera or type it, confirm the class, issue the ticket and print it. The screen resets after 30 seconds. Scan the printed QR at exit. See [camera and checkout instructions](docs/LANES.md).
 
 The first 10 minutes are free. Longer stays are billed from entry in started hours. The cap resets every 168 hours from entry. The base rate and grace apply once. Overstays remain payable and keep occupying the bay until settlement. Previous tickets retain their original tariffs.
 
@@ -52,7 +52,7 @@ Browser  →  Netlify CDN  →  dist/ React application
 | scripts                  | Staff provisioning, migration, disposable development, comparison and benchmark      |
 | tests                    | Integration tests against PostgreSQL plus Chromium workflows                         |
 
-[Try Express entry](https://parkify-iiit.netlify.app/express.html) or [open staff login](https://parkify-iiit.netlify.app/login.html). See [gate design and queue experiment](docs/GATES.md) for the nine page routes and roles. Public users can prepare a pass, read aggregate availability and contact the team. Operators issue QR tickets, look up a plate or ticket, and record cash. Administrators also manage bays, assisted exits, reports and messages. The browser polls every 30 seconds while visible. A refreshed count remains advisory until a gate admission commits.
+[Try Express entry](https://parkify-iiit.netlify.app/express) or [open staff login](https://parkify-iiit.netlify.app/login). See [gate design and queue experiment](docs/GATES.md) for the nine page routes and roles. Public users can prepare a pass, read aggregate availability and contact the team. Operators issue QR tickets, look up a plate or ticket, and record cash. Administrators also manage bays, assisted exits, reports and messages. The browser polls every 30 seconds while visible. A refreshed count remains advisory until a gate admission commits.
 
 ## Verification
 

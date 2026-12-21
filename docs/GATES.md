@@ -4,17 +4,17 @@
 
 ## Page and role guide
 
-| URL                   | Access and purpose                                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| /                     | Public availability, lot recommendation and estimate                                                                                             |
-| /express.html         | Public, 30-minute pass for plate and vehicle class                                                                                               |
-| /contact.html         | Public support form                                                                                                                              |
-| /login.html           | Staff sign-in with role-specific landing page                                                                                                    |
-| /entry_gate.html      | Operator, kiosk or admin. Scan a pass or type a plate                                                                                            |
-| /exit_gate.html       | Operator or admin for cash. Kiosk requires exact ticket IDs and supports free exits or verified live UPI                                         |
-| /admin_dashboard.html | Admin bay controls, messages, recent activity and occupancy                                                                                      |
-| /records_search.html  | Records or admin, search by plate, ticket, bay, entry date and status. Only admin can simulate barrier release within five minutes of settlement |
-| /reports_page.html    | Manager or admin, seven IST days of revenue and occupancy, CSV and browser Print to PDF                                                          |
+| URL      | Access and purpose                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| /        | Public availability, lot recommendation and estimate                                                                                             |
+| /express | Public, 30-minute pass for plate and vehicle class                                                                                               |
+| /contact | Public support form                                                                                                                              |
+| /login   | Staff sign-in with role-specific landing page                                                                                                    |
+| /entry   | Operator, kiosk or admin. Scan a pass or type a plate                                                                                            |
+| /exit    | Operator or admin for cash. Kiosk requires exact ticket IDs and supports free exits or verified live UPI                                         |
+| /admin   | Admin bay controls, messages, recent activity and occupancy                                                                                      |
+| /records | Records or admin, search by plate, ticket, bay, entry date and status. Only admin can simulate barrier release within five minutes of settlement |
+| /reports | Manager or admin, seven IST days of revenue and occupancy, CSV and browser Print to PDF                                                          |
 
 Occupancy counts vehicles present at the end of each day, or at query time today. Revenue uses the settlement date. A stay can contribute to several occupancy snapshots and only one day's revenue.
 

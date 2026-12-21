@@ -1,6 +1,6 @@
 # Running a gate demonstration
 
-Open [entry](https://parkify-iiit.netlify.app/entry_gate.html) and [exit](https://parkify-iiit.netlify.app/exit_gate.html) on separate devices. Use operator accounts for a staffed demo. A staff login protects the finite supply of bays. Public Express passes are optional advance registrations. They cannot replace the issued parking ticket.
+Open [entry](https://parkify-iiit.netlify.app/entry) and [exit](https://parkify-iiit.netlify.app/exit) on separate devices. Use operator accounts for a staffed demo. A staff login protects the finite supply of bays. Public Express passes are optional advance registrations. They cannot replace the issued parking ticket.
 
 ## Entry
 
