@@ -4,7 +4,8 @@ import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from '../server/api'
 import { localDatabase } from '../scripts/local'
-import { fee, recommend } from '../shared/parking'
+import { calculate } from '../shared/billing'
+import { recommend } from '../shared/parking'
 let db: Awaited<ReturnType<typeof localDatabase>>
 const origin = 'https://example.test'
 const uuid = () => crypto.randomUUID()
@@ -63,6 +64,10 @@ test('migration rejects drift and preserves old ticket identity and UTC time', a
     assert.equal(row.plate, 'DL01AB0000')
     assert.equal(row.entered.toISOString(), '2025-01-01T00:00:00.000Z')
     assert.equal(row.bay, 'A42')
+    const {
+      rows: [pinned],
+    } = await client.query('SELECT policy FROM parkify.tariffs WHERE id=$1', [row.tariff_id])
+    assert.equal(pinned.policy, 'hourly_v1')
     await assert.rejects(client.query(sql), /Target must have empty/)
   } finally {
     await client.query('ROLLBACK')
@@ -71,8 +76,8 @@ test('migration rejects drift and preserves old ticket identity and UTC time', a
 })
 test('fee boundaries and projected utilization', () => {
   assert.deepEqual(
-    [0, 59999, 60000, 3600000, 3600001, 7200000].map((ms) =>
-      fee({ first: 2500, next: 1200, lost: 25000 }, ms),
+    [0, 59999, 60000, 3600000, 3600001, 7200000].map(
+      (ms) => calculate({ policy: 'hourly_v1', first: 2500, next: 1200, lost: 25000 }, ms).parking,
     ),
     [0, 0, 2500, 2500, 3700, 3700],
   )
@@ -150,11 +155,13 @@ test('only one gate wins the last bay, maintenance excludes closed bays', async 
 test('exact server price, one receipt under contention, lost ticket requires admin', async () => {
   const query = 'DL01AB0000'
   await db.pool.query(
-    "UPDATE parkify.stays SET entered=now()-interval '90 minutes' WHERE plate=$1",
+    "UPDATE parkify.stays SET entered=now()-interval '89 minutes' WHERE plate=$1",
     [query],
   )
   const [stay] = await (await call('lookup', { query }, operator)).json()
   assert.equal(stay.due, 3700)
+  assert.equal(stay.rate.policy, 'hourly_v2')
+  assert.equal(stay.breakdown.extraHours, 1)
   const pay = { id: stay.id, amount: 3700, key: uuid(), lost: false }
   assert.equal((await call('exit', { ...pay, amount: 0 }, operator)).status, 409)
   assert.equal((await call('exit', { ...pay, lost: true }, operator)).status, 403)
@@ -162,7 +169,12 @@ test('exact server price, one receipt under contention, lost ticket requires adm
   const results = await Promise.all([pay, second].map((body) => call('exit', body, operator)))
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
   const winner = results[0].ok ? pay : second
-  assert.equal((await (await call('exit', winner, operator)).json()).received, 3700)
+  const receipt = await (await call('exit', winner, operator)).json()
+  assert.equal(receipt.received, 3700)
+  assert.equal(receipt.breakdown.parking, receipt.received)
+  const [again] = await (await call('lookup', { query }, operator)).json()
+  assert.deepEqual(again.breakdown, receipt.breakdown)
+  assert.equal(new Date(receipt.pricedAt).getTime(), new Date(receipt.exited).getTime())
   assert.equal((await (await call('report', undefined, admin)).json())[0].cash, 3700)
   assert.equal((await call('bays', { code: stay.bay, closed: true }, admin)).status, 200)
   const [other] = await (await call('lookup', { query: 'DL01AB0001' }, admin)).json()
@@ -172,6 +184,21 @@ test('exact server price, one receipt under contention, lost ticket requires adm
     admin,
   )
   assert.equal((await lost.json()).penalty, 25000)
+})
+test('capped stay plus a single admin penalty is stable across retries', async () => {
+  const query = 'DL01AB0003'
+  await db.pool.query("UPDATE parkify.stays SET entered=now()-interval '47 hours' WHERE plate=$1", [
+    query,
+  ])
+  const [stay] = await (await call('lookup', { query }, admin)).json()
+  assert.equal(stay.due, 20000)
+  assert.ok(stay.breakdown.discount > 0)
+  const pay = { id: stay.id, key: uuid(), lost: true, amount: 45000 }
+  const receipt = await (await call('exit', pay, admin)).json()
+  assert.equal(receipt.received, 45000)
+  assert.equal(receipt.penalty, 25000)
+  assert.equal(receipt.breakdown.parking, 20000)
+  assert.deepEqual(await (await call('exit', pay, admin)).json(), receipt)
 })
 test('reapplying migrations preserves data and new tariffs only affect future entries', async () => {
   await migrate(db.pool)

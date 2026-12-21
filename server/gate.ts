@@ -1,13 +1,7 @@
+import { calculate } from '../shared/billing'
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
-import {
-  fee,
-  kinds,
-  recommend,
-  type Stay,
-  type AvailabilityRow,
-  type Tariff,
-} from '../shared/parking'
+import { kinds, recommend, type Stay, type AvailabilityRow } from '../shared/parking'
 import { audit, Problem, transaction } from './db'
 import { type Actor, requireAdmin } from './auth'
 
@@ -26,26 +20,31 @@ const exit = z.strictObject({
   lost: z.boolean(),
 })
 const duplicate = () => new Problem(409, 'Request key already used for another operation.')
+const tariffFields = `json_build_object('policy',t.policy,'first',t.first_paise,'next',t.next_paise,'lost',t.lost_paise,
+ 'graceMinutes',t.grace_minutes,'dailyCap',t.daily_cap_paise)`
 export async function availability(db: Pool | PoolClient) {
   const result =
     await db.query<AvailabilityRow>(`WITH capacity AS (SELECT lot,kind,count(*) FILTER (WHERE NOT closed)::int total,
  count(*) FILTER (WHERE NOT closed AND s.id IS NULL)::int free
  FROM parkify.bays b LEFT JOIN parkify.stays s ON s.bay=b.code AND s.exited IS NULL
  GROUP BY lot,kind)
- SELECT c.*,json_build_object('first',t.first_paise,'next',t.next_paise,'lost',t.lost_paise) AS rate
+ SELECT c.*,${tariffFields} AS rate
  FROM capacity c JOIN LATERAL (SELECT * FROM parkify.tariffs WHERE kind=c.kind AND starts_at<=now() ORDER BY starts_at DESC LIMIT 1) t ON true ORDER BY c.lot,c.kind`)
   return result.rows
 }
 const selectStay = `SELECT s.id,plate,bay,lot,t.kind,entered,exited,received,penalty,
- json_build_object('first',t.first_paise,'next',t.next_paise,'lost',t.lost_paise) AS rate,
- floor(extract(epoch FROM (clock_timestamp()-entered))*1000)::float8 AS elapsed
+ ${tariffFields} AS rate,
+ coalesce(exited,statement_timestamp())::text AS "pricedAt",
+ extract(epoch FROM (coalesce(exited,statement_timestamp())-entered))*1000000 AS micros
  FROM parkify.stays s JOIN parkify.bays b ON b.code=s.bay JOIN parkify.tariffs t ON t.id=s.tariff_id`
 function price({
-  elapsed,
-  rate,
+  micros,
   ...row
-}: Omit<Stay, 'due' | 'lostFee'> & { elapsed: number; rate: Tariff }) {
-  return { ...row, lostFee: rate.lost, due: row.received ?? fee(rate, elapsed) }
+}: Omit<Stay, 'due' | 'lostFee' | 'breakdown'> & { micros: string }): Stay {
+  // Preserve the v1 millisecond floor. V2 counts a partial millisecond as started.
+  const elapsed = (row.rate.policy === 'hourly_v1' ? Math.floor : Math.ceil)(Number(micros) / 1000)
+  const breakdown = calculate(row.rate, elapsed)
+  return { ...row, breakdown, lostFee: row.rate.lost, due: row.received ?? breakdown.parking }
 }
 async function ticket(db: PoolClient, id: string) {
   const {
@@ -125,8 +124,8 @@ export async function settle(pool: Pool, user: Actor, body: unknown) {
     if (stay.due + penalty !== data.amount)
       throw new Problem(409, 'Price changed. Look up this ticket again.')
     await db.query(
-      'UPDATE parkify.stays SET exited=clock_timestamp(),received=$1,penalty=$2,collected_by=$3,exit_key=$4 WHERE id=$5',
-      [data.amount, penalty, user.id, data.key, data.id],
+      'UPDATE parkify.stays SET exited=$6::timestamptz,received=$1,penalty=$2,collected_by=$3,exit_key=$4 WHERE id=$5',
+      [data.amount, penalty, user.id, data.key, data.id, stay.pricedAt],
     )
     await audit(db, user.id, data.lost ? 'lost-ticket' : 'exit', data.id)
     return ticket(db, data.id)

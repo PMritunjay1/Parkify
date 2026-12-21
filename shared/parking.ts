@@ -1,3 +1,4 @@
+import type { Tariff, Breakdown } from './billing'
 export const kinds = ['Compact', 'Motorcycle', 'Large'] as const
 export type Kind = (typeof kinds)[number]
 export type User = { username: string; role: 'admin' | 'operator' }
@@ -15,16 +16,13 @@ export type Stay = {
   penalty: number
   due: number
   lostFee: number
+  rate: Tariff
+  breakdown: Breakdown
+  pricedAt: string
 }
 export type Message = { id: string; email: string; body: string; resolved: boolean }
 export type Report = { day: string; entries: number; exits: number; cash: number }[]
-// Store money in paise. Every started hour counts after the first free minute.
-export type Tariff = { first: number; next: number; lost: number }
 export type AvailabilityRow = Lot & { rate: Tariff }
-export function fee(rate: Tariff, ms: number) {
-  if (!Number.isFinite(ms) || ms < 0) throw new Error('Invalid interval')
-  return ms < 60000 ? 0 : rate.first + (Math.ceil(ms / 3600000) - 1) * rate.next
-}
 export function projected(lot: Lot) {
   return (lot.total - lot.free + 1) / lot.total
 }
