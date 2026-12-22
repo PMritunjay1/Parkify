@@ -1,20 +1,20 @@
 # Reducing the entry queue
 
-[Secure Parking at Bengaluru’s Falcon City mall](https://www.secureparking.co.in/media-center/paytm-payment-bank-partners-with-prestige-group-secure-parking-to-enable-fastag-payments-at-falcon-city-mall-parking-in-bengaluru) describes FASTag parking payments. [APCOA Connect](https://www.apcoaconnect.com/faqs) describes automatic number plate recognition and automatic payments. The useful design question is which work can happen before the vehicle reaches the lane. Parkify moves registration ahead of arrival using a phone and an ordinary scanner. It needs no payment contract or camera.
+[Secure Parking at Bengaluru’s Falcon City mall](https://www.secureparking.co.in/media-center/paytm-payment-bank-partners-with-prestige-group-secure-parking-to-enable-fastag-payments-at-falcon-city-mall-parking-in-bengaluru) describes FASTag parking payments. [APCOA Connect](https://www.apcoaconnect.com/faqs) describes automatic number plate recognition and automatic payments. The useful design question is which work can happen before the vehicle reaches the lane. Parkify moves registration ahead of arrival using a phone and an ordinary scanner. The express flow can use a keyboard-mode QR reader. Phone and laptop cameras are optional.
 
 ## Page and role guide
 
-| URL      | Access and purpose                                                                                                                               |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| /        | Public availability, lot recommendation and estimate                                                                                             |
-| /express | Public, 30-minute pass for plate and vehicle class                                                                                               |
-| /contact | Public support form                                                                                                                              |
-| /login   | Staff sign-in with role-specific landing page                                                                                                    |
-| /entry   | Operator, kiosk or admin. Scan a pass or type a plate                                                                                            |
-| /exit    | Operator or admin for cash. Kiosk requires exact ticket IDs and supports free exits or verified live UPI                                         |
-| /admin   | Admin bay controls, messages, recent activity and occupancy                                                                                      |
-| /records | Records or admin, search by plate, ticket, bay, entry date and status. Only admin can simulate barrier release within five minutes of settlement |
-| /reports | Manager or admin, seven IST days of revenue and occupancy, CSV and browser Print to PDF                                                          |
+| URL      | Access and purpose                                                                                                                                        |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| /        | Public availability, lot recommendation and estimate                                                                                                      |
+| /express | Public, 30-minute pass for plate and vehicle class                                                                                                        |
+| /contact | Public support form                                                                                                                                       |
+| /login   | Staff sign-in with role-specific landing page                                                                                                             |
+| /entry   | Operator, kiosk or admin. Scan a pass, read a plate with the camera or type it                                                                            |
+| /exit    | Operator or admin for cash. Kiosk requires exact ticket IDs and supports free exits or verified live UPI                                                  |
+| /admin   | Admin bay controls, messages, recent activity and occupancy                                                                                               |
+| /records | Records, manager or admin, search by plate, ticket, bay, entry date and status. Only admin can simulate barrier release within five minutes of settlement |
+| /reports | Manager or admin, seven IST days of revenue and occupancy, downloadable CSV and PDF                                                                       |
 
 Occupancy counts vehicles present at the end of each day, or at query time today. Revenue uses the settlement date. A stay can contribute to several occupancy snapshots and only one day's revenue.
 

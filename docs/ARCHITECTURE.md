@@ -23,13 +23,15 @@ flowchart TB
   P & G & M --> Q["pg pool · up to 3 clients per instance"]
   Q --> TP["Supabase transaction pooler · verified TLS"]
   TP --> DB[("PostgreSQL · private parkify schema")]
+  V --> I["Netlify Identity · signup confirmation"]
+  G -.-> R["Optional Razorpay QR verification"]
   CLI["Owner CLI · migrations and enrollment"] -.->|"Separate maintenance connection"| DB
   CI["GitHub Actions · standard Linux runner"] -.-> T[("Disposable PostgreSQL · synthetic data")]
 ```
 
 Static HTML, CSS, fonts and JS ship from dist. No browser code talks directly to Supabase. The API uses a dedicated restricted database role. Staff roles are application permissions and remain distinct from database login roles. The only shared state between function instances lives in Postgres. Capacity polling occurs every 30 seconds on the visible availability page. A stale recommendation never authorizes entry.
 
-## Mapping the supplied diagram
+## Advance registration and arrival
 
 Each page is a Vite HTML entry with shared React components. Direct URLs survive refresh. See [gate operations](GATES.md) for the access matrix. The API checks the current database role on each protected request.
 
@@ -112,6 +114,14 @@ erDiagram
     timestamptz exited
     int received
     int penalty
+    boolean demo
+  }
+  REGISTRATION_SESSIONS {
+    text digest PK
+    uuid application_id UK
+    text email
+    text role
+    timestamptz expires
   }
   APPLICATIONS {
     uuid id PK
@@ -143,7 +153,10 @@ erDiagram
     text subject
     timestamptz created_at
   }
+  STAFF o|--o{ MESSAGES : requests
   MESSAGES {
+    uuid requested_by FK
+    text gate
     uuid id PK
     text email
     text body
@@ -162,7 +175,7 @@ erDiagram
 ```
 
 - The application uses a private schema and an owner-only migration ledger. See [staff verification and approvals](STAFF.md). Messages can be anonymous to the account system. Quota keys use digests. Audit subjects may be a staff, ticket, bay or message reference, so only the actor has a foreign key.
-- One stay holds zero or one cash receipt. A database check keeps the settlement fields together. The app records integer paise. Partial unique indexes enforce one open stay per plate and per bay. Closed receipts are immutable through normal updates. Online settlement would require a separate ledger of attempts, events and reversals.
+- One stay holds at most one settlement. Demo checkouts close the stay with zero revenue. UPI attempts have their own table. A database check keeps the settlement fields together. The app records integer paise. Partial unique indexes enforce one open stay per plate and per bay. Closed receipts are immutable through normal updates. The optional Razorpay path still needs operational reconciliation and reversal handling before a commercial launch.
 - One row per tariff version, unique on vehicle class and start time. Admission selects the latest eligible version at the entry timestamp and pins it to the stay. Policy changes insert a new row. The estimator and settlement share [one calculation](../shared/billing.ts). Each version records its rounding policy, grace window and cap. Settlement uses the same PostgreSQL timestamp for pricing and exit, so an hour boundary cannot fall between those steps.
 - A plate is an observation on the stay. We store no separate driver profile, owner address or location history. Registration formats are limited to the supported conventional and BH patterns. The app cannot validate legal vehicle ownership.
 - Physical capacity equals the count of open bays. Availability equals capacity minus open stays on those bays. No second occupancy flag needs synchronization. A missed physical event still requires human reconciliation.
@@ -194,6 +207,62 @@ sequenceDiagram
 ```
 
 An unavailable bay, duplicate plate or conflicting request rolls back. A checkout locks its stay, checks the price against elapsed time and the pinned tariff, then closes it and appends an audit event atomically. A stale quote returns 409 for review. An unknown commit outcome requires looking up the record before collecting again.
+
+## Exit, payment and release
+
+```mermaid
+flowchart TD
+  Scan["Scan the ticket or use staff lookup"] --> Read["Load stay and pinned rate"]
+  Read --> Closed{"Already settled?"}
+  Closed -->|Yes| Receipt["Show saved receipt only"]
+  Closed -->|No| Quote["Calculate amount using server time"]
+  Quote --> Method{"Settlement method"}
+  Method -->|Free or cash| Check["Lock stay and recheck quote"]
+  Check -->|Stale amount or pending UPI| Hold["Keep bay occupied and review"]
+  Check -->|Accepted| Commit["Commit receipt and audit event"]
+  Method -->|Demo card or UPI| Demo["Record zero revenue"]
+  Demo --> Commit
+  Method -->|Optional live UPI| Provider["Verify captured payment for this QR and amount"]
+  Provider -->|Unconfirmed| Hold
+  Provider -->|Confirmed| Commit
+  Commit --> Release["Bay available and barrier animation"]
+```
+
+A stay is open while `exited IS NULL`. Settlement releases its bay in the data model. A real barrier would need a separate departure signal. See [checkout and recovery](LANES.md) and [payment implementation](../server/upi.ts).
+
+## Staff verification and authorization
+
+```mermaid
+flowchart TD
+  Signup["Email, requested role and password"] --> Verify["Verify email through Netlify Identity"]
+  Verify --> Continue["Redirect to Remember me and approval"]
+  Continue --> Role{"Requested role"}
+  Role -->|Manager| Admin["Super admin reviews two-seat limit"]
+  Role -->|Attendant| Manager["Manager reviews applicant"]
+  Admin --> Decision{"Approved?"}
+  Manager --> Decision
+  Decision -->|Pending| Wait["Wait without staff privileges"]
+  Wait -->|Poll status| Decision
+  Decision -->|Rejected| Stop["No staff access"]
+  Decision -->|Approved| Activate["Consume valid continuation or sign in"]
+  Activate --> Session["HttpOnly session cookie"]
+  Session --> Authorize["Check account, expiry and current role on protected requests"]
+```
+
+The temporary registration digest has a 24-hour lifetime. Approval can remove the application row before the applicant returns. The continuation therefore retains the application ID, email and role so the server can match the approved account. It cannot grant access independently. See [team implementation](../server/team.ts) and [session lifecycle](STAFF.md).
+
+## Code and API map
+
+All routes below use the `/api` prefix. [The router](../server/api.ts) defines the method and permission for each operation.
+
+| Workflow             | Browser                                                        | API and implementation                                                                                                                                     |
+| -------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Availability and map | [Availability](../src/Availability.tsx), [map](../src/Map.tsx) | GET overview reads totals and public bays from the same snapshot. GET bays adds privileged inventory details.                                              |
+| Signup and login     | [Staff](../src/Staff.tsx)                                      | POST signup, verify, login and logout. GET session. [Authentication](../server/auth.ts) and [approvals](../server/team.ts).                                |
+| Pass and admission   | [Operations](../src/Operations.tsx), [gate](../src/Gate.tsx)   | POST prepare and entry. [Gate transactions](../server/gate.ts) use the [scoring rule](../shared/parking.ts).                                               |
+| Checkout             | [Checkout](../src/Checkout.tsx)                                | POST lookup, exit and upi. [Pricing](../shared/billing.ts) uses integer paise.                                                                             |
+| Supervision          | [Admin](../src/Admin.tsx), [help](../src/Help.tsx)             | GET report, activity, messages and assistance. POST records, bays, release and assistance/resolve.                                                         |
+| Deployment           | [Build entries](../vite.config.ts), [routing](../netlify.toml) | [Netlify adapter](../netlify/functions/api.ts) passes the trusted client IP to the router. [Database client](../server/db.ts) manages the connection pool. |
 
 ## Implementation references
 

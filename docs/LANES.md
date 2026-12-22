@@ -4,20 +4,22 @@ Open [entry](https://parkify-iiit.netlify.app/entry) and [exit](https://parkify-
 
 ## Entry
 
-1. Select Read number plate, grant camera permission, fit one horizontal plate inside the guide and select Capture plate. Tesseract runs locally. Only the registration text and vehicle class go to the API. The camera needs HTTPS or localhost. Glare, two-line plates and motion can reduce accuracy.
+1. Grant camera permission. Use Detect vehicle type with the full vehicle in view, then center the plate in the guide and select Capture plate. Tesseract runs locally. Only the registration text and vehicle class go to the API. The camera needs HTTPS or localhost. Glare, two-line plates and motion can reduce accuracy.
 2. Correct any OCR mistakes or type the plate. Choose the vehicle class and review the displayed rate. A number plate alone cannot reliably distinguish a car from a three-wheeler. Staff confirm the class.
 3. Assign the bay, then select Print ticket and choose the printer. The QR contains the stay UUID. Use New entry immediately or wait 30 seconds. A browser print dialog can pause the timer. To recover a lost printout, use operator lookup by registration and print the active ticket.
 4. Seven days is the ticket validity and cap window. The system keeps the bay occupied on overstay. The next started hour after seven days starts the next capped window. Previous tariff versions remain pinned.
+
+[View a ticket issued in a local test](ticket.png). Expand **Ticket ID for manual lookup** if a scanner is unavailable.
 
 ## Exit
 
 Scan the ticket QR with the camera, a USB reader that types Enter, or enter the reference. Staff can look up a plate. Confirm a zero-fee exit during grace. For a paid stay use cash or UPI. For an immediate paid demo run npm run dev and look up DL01ZZ0001 in the disposable inventory. Only local development seeds backdated tickets.
 
-| Mode     | Confirmation                                             | Ledger                                       |
-| -------- | -------------------------------------------------------- | -------------------------------------------- |
-| Cash     | Staff confirms receipt after collecting money            | Server-priced amount                         |
-| Demo UPI | Staff selects Simulate successful payment                | Demo flag and zero received                  |
-| Live UPI | Server checks the captured payment against the issued QR | Unique Razorpay payment ID and quoted amount |
+| Mode             | Confirmation                                             | Ledger                                       |
+| ---------------- | -------------------------------------------------------- | -------------------------------------------- |
+| Cash             | Staff confirms receipt after collecting money            | Server-priced amount                         |
+| Demo UPI or card | Staff selects Simulate successful payment                | Demo flag and zero received                  |
+| Live UPI         | Server checks the captured payment against the issued QR | Unique Razorpay payment ID and quoted amount |
 
 A demo QR contains plain demonstration text. It cannot initiate a transfer. Settling a demo still closes the stay and releases a real database bay. Only the success response animates the barrier. Viewing the receipt later cannot replay the animation. There is no attached physical controller.
 
