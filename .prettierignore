@@ -6,3 +6,6 @@ test-results
 playwright-report
 .netlify
 public/vehicle-model/model.json
+.venv/
+docs/
+.python-runtime/

@@ -1,6 +1,5 @@
-import type { Pool } from 'pg'
 import { readFile } from 'node:fs/promises'
-import { transaction } from '../server/db'
+import { transaction } from './db.js'
 const versions = [
   '001_core',
   '002_inventory_pricing',
@@ -12,7 +11,7 @@ const versions = [
   '008_assistance',
   '009_registration',
 ]
-export async function migrate(pool: Pool) {
+export async function migrate(pool) {
   await transaction(pool, async (db) => {
     await db.query('SELECT pg_advisory_xact_lock(4182,-1)')
     const prior = await db.query("SELECT to_regclass('parkify.stays') existing")

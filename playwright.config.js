@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 process.env.PARKIFY_TEST_PASSWORD ??= randomUUID()
 export default defineConfig({
   testDir: 'tests',
-  testMatch: '**/*.spec.ts',
+  testMatch: '**/*.spec.js',
   workers: 1,
   use: {
     baseURL: 'http://127.0.0.1:5173',

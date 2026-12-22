@@ -1,7 +1,7 @@
-import { migrate } from './migrate'
+import { migrate } from './migrate.js'
 import { readFile } from 'node:fs/promises'
-import { connect, transaction } from '../server/db'
-import { hashPassword } from '../server/auth'
+import { connect, transaction } from './db.js'
+import { hashPassword } from './password.js'
 import { z } from 'zod'
 const pool = connect()
 const [action, name, role] = process.argv.slice(2)

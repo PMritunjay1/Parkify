@@ -1,10 +1,8 @@
-// Deterministic single FIFO feeding two gates. All durations in seconds.
-// Change assumptions after collecting service times in a supervised pilot.
 const arrivals = 80
 for (const expressPerFour of [0, 2, 3, 4]) {
   const freeAt = [0, 0]
-  const waits: number[] = []
-  const starts: number[] = []
+  const waits = []
+  const starts = []
   let peak = 0
   for (let i = 0; i < arrivals; i++) {
     const arrival = i * 5

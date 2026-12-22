@@ -1,8 +1,6 @@
-import { recommend, type Lot } from '../shared/parking'
+import { recommend } from '../frontend/shared/parking.js'
 import assert from 'node:assert/strict'
-
-// A trace contains arrival times and lengths of stay, independent of the policy.
-function trace(seed: number) {
+function trace(seed) {
   let state = seed
   function random() {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0
@@ -15,14 +13,14 @@ function trace(seed: number) {
     ),
   )
 }
-function simulate(events: number[][], balanced: boolean) {
-  const lots: Lot[] = [30, 20, 40].map((total, i) => ({
+function simulate(events, balanced) {
+  const lots = [30, 20, 40].map((total, i) => ({
     lot: String(i),
     kind: 'Compact',
     free: total,
     total,
   }))
-  const exits = new Map<number, Lot[]>()
+  const exits = new Map()
   let peak = 0,
     rejected = 0,
     arrivals = 0,

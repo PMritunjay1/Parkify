@@ -13,7 +13,6 @@ test-results/
 coverage/
 *.pem
 *.key
-*.tsbuildinfo
 supabase/.temp/
 
 docs/
@@ -22,4 +21,3 @@ __pycache__/
 *.pyc
 .ruff_cache/
 .python-runtime/
-python-runtime.tar.gz

@@ -1,20 +1,33 @@
-import { localDatabase } from './local'
-import { admit } from '../server/gate'
+import { localDatabase } from './local.js'
+import { startAPI } from './service.js'
 import assert from 'node:assert/strict'
-// Hardwired to a new loopback cluster. No deployed service is contacted.
 const db = await localDatabase(56435)
+const stop = await startAPI(db, 8766)
 try {
-  const {
-    rows: [actor],
-  } = await db.pool.query("SELECT id,username,role FROM parkify.staff WHERE username='operator'")
-  const latency: number[] = []
+  const post = (route, body, cookie2 = '') =>
+    fetch('http://127.0.0.1:8766/api/' + route, {
+      method: 'POST',
+      headers: {
+        origin: 'http://127.0.0.1:5173',
+        'x-parkify': '1',
+        'content-type': 'application/json',
+        cookie: cookie2,
+      },
+      body: JSON.stringify(body),
+    })
+  const login = await post('login', { username: 'operator', password: db.pass })
+  const cookie = login.headers.get('set-cookie').split(';')[0]
+  const latency = []
   let i = 0
   const start = performance.now()
   async function lane() {
     while (i < 90) {
       const plate = 'KA01AB' + String(++i).padStart(4, '0')
       const before = performance.now()
-      await admit(db.apiPool, actor, { plate, kind: 'Compact', key: crypto.randomUUID() })
+      assert.equal(
+        (await post('entry', { plate, kind: 'Compact', key: crypto.randomUUID() }, cookie)).status,
+        201,
+      )
       latency.push(performance.now() - before)
     }
   }
@@ -34,5 +47,6 @@ try {
     elapsedMs: elapsed,
   })
 } finally {
+  stop()
   await db.stop()
 }

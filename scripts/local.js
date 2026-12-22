@@ -1,12 +1,12 @@
-import { migrate } from './migrate'
+import { migrate } from './migrate.js'
 import EmbeddedPostgres from 'embedded-postgres'
 import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { connect } from '../server/db'
-import { hashPassword } from '../server/auth'
-export async function localDatabase(port: number) {
+import { connect } from './db.js'
+import { hashPassword } from './password.js'
+export async function localDatabase(port) {
   const password = randomBytes(24).toString('hex')
   const pg = new EmbeddedPostgres({
     databaseDir: await mkdtemp(join(tmpdir(), 'parkify-')),
@@ -38,7 +38,7 @@ export async function localDatabase(port: number) {
     )
     await pool.query("CREATE ROLE parkify_api LOGIN PASSWORD '" + password + "'")
     await pool.query(await readFile('db/runtime.sql', 'utf8'))
-    return { pool, apiPool, pass, stop }
+    return { pool, apiPool, pass, stop, apiUrl: apiPool.options.connectionString }
   } catch (e) {
     await stop()
     throw e

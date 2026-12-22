@@ -1,9 +1,9 @@
-import { test, expect, type Page } from '@playwright/test'
-async function signIn(page: Page, username: string) {
+import { test, expect } from '@playwright/test'
+async function signIn(page, username) {
   await page.goto('/')
   await page.getByText('Staff login').click()
   await page.getByLabel('Username').fill(username)
-  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD!)
+  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD)
   await page.getByText('Sign in', { exact: true }).click()
   await expect(
     page.getByRole('heading', {
@@ -20,8 +20,8 @@ async function signIn(page: Page, username: string) {
 }
 test('staff pages keep internal identifiers and session checks out of view', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
-  let resume!: () => void
-  const pending = new Promise<void>((resolve) => {
+  let resume
+  const pending = new Promise((resolve) => {
     resume = resolve
   })
   await page.route('**/api/session', async (route) => {
@@ -152,7 +152,7 @@ test('express pass, dedicated pages and manager reporting', async ({ page }) => 
   await page.getByRole('button', { name: 'Continue at entry gate' }).click()
   await expect(page).toHaveURL(/\/login\?next=%2Fentry$/)
   await page.getByLabel('Username').fill('operator')
-  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD!)
+  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD)
   await page.getByText('Sign in', { exact: true }).click()
   await expect(page.getByText('Express pass ready')).toBeVisible()
   await expect(page.locator('body')).not.toContainText(pass)
@@ -185,7 +185,7 @@ test('on-device OCR and camera scan of the issued QR, no replay', async ({ page 
         const c = document.createElement('canvas')
         c.width = 960
         c.height = 540
-        const ctx = c.getContext('2d')!
+        const ctx = c.getContext('2d')
         ctx.fillStyle = 'white'
         ctx.fillRect(0, 0, 960, 540)
         const qr = sessionStorage.getItem('qr')
@@ -268,7 +268,7 @@ test('verified signup waits for supervisor approval before automatic login', asy
   await page.goto('/login.html')
   await page.getByRole('button', { name: 'Sign up' }).click()
   await page.getByLabel('Email', { exact: true }).fill('attendant@example.org')
-  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD!)
+  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD)
   await page.getByText('Send verification link').click()
   await expect(page.getByText('Verify your email')).toBeVisible()
   state = { pending: true, verified: true }
@@ -288,7 +288,7 @@ test('clean routes protect direct visits and preserve old bookmarks', async ({ p
   await page.goto('/exit_gate.html')
   await expect(page).toHaveURL(/\/login\?next=%2Fexit$/)
   await page.getByLabel('Username').fill('operator')
-  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD!)
+  await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD)
   await page.getByText('Sign in', { exact: true }).click()
   await expect(page).toHaveURL(/\/exit$/)
   await page.goto('/admin')
@@ -322,7 +322,7 @@ test('email confirmation tab redirects to remember preference, waits and activat
       url: new URL('/api/login', route.request().url()).href,
       postData: JSON.stringify({
         username: 'operator',
-        password: process.env.PARKIFY_TEST_PASSWORD!,
+        password: process.env.PARKIFY_TEST_PASSWORD,
         remember: true,
       }),
     })

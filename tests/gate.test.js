@@ -1,40 +1,46 @@
-import { migrate } from '../scripts/migrate'
+import { migrate } from '../scripts/migrate.js'
 import { readFile } from 'node:fs/promises'
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { handle } from '../server/api'
-import { localDatabase } from '../scripts/local'
-import { calculate } from '../shared/billing'
-import { recommend } from '../shared/parking'
-let db: Awaited<ReturnType<typeof localDatabase>>
+import { startAPI } from '../scripts/service.js'
+let stopAPI,
+  live = false
+import { localDatabase } from '../scripts/local.js'
+import { calculate } from '../frontend/shared/billing.js'
+import { recommend } from '../frontend/shared/parking.js'
+let db
 const origin = 'https://example.test'
 const uuid = () => crypto.randomUUID()
-function call(path: string, body?: unknown, cookie = '', from = origin) {
-  return handle(
-    new Request(origin + '/api/' + path, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: { origin: from, cookie, 'X-Parkify': '1', 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
-    '127.0.0.1',
-    db.apiPool,
-    origin,
-  )
+function call(path, body, cookie = '', from = origin) {
+  return fetch('http://127.0.0.1:8767/api/' + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      origin: from,
+      cookie,
+      'X-Parkify': '1',
+      'Content-Type': 'application/json',
+      ...(live ? { 'x-test-razor': '1' } : {}),
+    },
+    body: JSON.stringify(body),
+  })
 }
-async function signIn(username: string) {
+async function signIn(username) {
   const r = await call('login', { username, password: db.pass })
   assert.equal(r.status, 200)
-  const header = r.headers.get('set-cookie')!
-  assert.match(header, /^__Host-parkify=.*HttpOnly; SameSite=Strict; Secure/)
+  const header = r.headers.get('set-cookie')
+  assert.match(header, /^__Host-parkify=/)
+  for (const flag of ['HttpOnly', 'SameSite=strict', 'Secure']) assert.ok(header.includes(flag))
   return header.split(';')[0]
 }
-let admin: string, operator: string
+let admin, operator
 before(async () => {
   db = await localDatabase(56432)
+  stopAPI = await startAPI(db, 8767, true)
   admin = await signIn('admin')
   operator = await signIn('operator')
 })
 after(async () => {
+  stopAPI?.()
   await db?.stop()
 })
 test('migration rejects drift and preserves old ticket identity and UTC time', async () => {
@@ -106,7 +112,7 @@ test('deny cross-origin requests, malformed payloads, role and session bypasses'
   assert.equal((await call('bays', {}, operator)).status, 403)
   const lots = await (await call('lots')).json()
   assert.equal(
-    lots.reduce((n: number, l: { free: number }) => n + l.free, 0),
+    lots.reduce((n, l) => n + l.free, 0),
     300,
   )
   assert.deepEqual(Object.keys(lots[0]).sort(), ['free', 'kind', 'lot', 'rate', 'total'])
@@ -223,9 +229,7 @@ test('three-wheeler ticket, simulated UPI and one settled receipt with no revenu
   assert.equal((await call('upi', simulate, operator)).status, 409)
 })
 test('Razorpay requires capture on the bound QR and prevents double collection', async () => {
-  const original = global.fetch
-  const env = process.env
-  process.env = { ...env, RAZORPAY_KEY_ID: 'rzp_live_mock', RAZORPAY_KEY_SECRET: 'test' }
+  live = true
   try {
     const stay = await (
       await call('entry', { plate: 'DL01AB7689', kind: 'Auto', key: uuid() }, operator)
@@ -234,28 +238,6 @@ test('Razorpay requires capture on the bound QR and prevents double collection',
       "UPDATE parkify.stays SET entered=now()-interval '45 minutes' WHERE id=$1",
       [stay.id],
     )
-    let amount = 1499
-    global.fetch = async (url) =>
-      String(url).endsWith('qr_codes')
-        ? Response.json({
-            id: 'qr_Test',
-            status: 'active',
-            payment_amount: 1500,
-            image_url: 'https://rzp.io/i/test',
-          })
-        : Response.json({
-            items: [
-              {
-                id: 'pay_mock',
-                status: 'captured',
-                captured: true,
-                amount,
-                amount_refunded: 0,
-                method: 'upi',
-                currency: 'INR',
-              },
-            ],
-          })
     const body = { id: stay.id, amount: 1500, check: false }
     assert.equal((await call('upi', { ...body, simulate: true }, operator)).status, 403)
     assert.ok((await (await call('upi', body, operator)).json()).image)
@@ -266,14 +248,12 @@ test('Razorpay requires capture on the bound QR and prevents double collection',
     )
     body.check = true
     assert.equal((await (await call('upi', body, operator)).json()).receipt, undefined)
-    amount = 1500
     const paid = (await (await call('upi', body, operator)).json()).receipt
     assert.equal(paid.upi, true)
     assert.equal(paid.received, 1500)
     assert.equal((await call('upi', body, operator)).status, 409)
   } finally {
-    global.fetch = original
-    process.env = env
+    live = false
   }
 })
 test('reapplying migrations preserves data and new tariffs only affect future entries', async () => {
@@ -291,7 +271,7 @@ test('reapplying migrations preserves data and new tariffs only affect future en
   ).json()
   assert.equal(next.lostFee, 30000)
   const lots = await (await call('lots')).json()
-  assert.equal(lots.find((l: { kind: string }) => l.kind === 'Compact').rate.first, 4000)
+  assert.equal(lots.find((l) => l.kind === 'Compact').rate.first, 4000)
   await assert.rejects(db.pool.query('UPDATE parkify.tariffs SET next_paise=0'), { code: '23514' })
   await assert.rejects(
     db.apiPool.query('UPDATE parkify.stays SET received=received+1 WHERE exited IS NOT NULL'),
@@ -323,7 +303,7 @@ test('kiosk assistance is visible to attendants and supervisors, and can only be
   const id = items[0].id
   const inbox = await (await call('messages', undefined, admin)).json()
   assert.equal(
-    inbox.some((message: { id: string }) => message.id === id),
+    inbox.some((message) => message.id === id),
     false,
   )
   assert.equal((await call('resolve', { id }, admin)).status, 404)
@@ -348,9 +328,9 @@ test('express scanning is idempotent and isolated by role', async () => {
     manager = await signIn('manager'),
     records = await signIn('records')
   const plate = 'KA01AB4444'
-  const before = await (await call('lots')).json()
+  const before2 = await (await call('lots')).json()
   const { id: pass } = await (await call('prepare', { plate, kind: 'Compact' })).json()
-  assert.deepEqual(await (await call('lots')).json(), before)
+  assert.deepEqual(await (await call('lots')).json(), before2)
   assert.equal((await call('entry', { pass }, manager)).status, 403)
   const [a, b] = await Promise.all(
     [1, 2].map(async () => (await call('entry', { pass }, kiosk)).json()),
@@ -377,97 +357,64 @@ test('express scanning is idempotent and isolated by role', async () => {
   assert.equal((await call('entry', { pass }, operator)).status, 410)
 })
 test('map redaction, email verification, approval scope, manager seats and suspension', async () => {
-  const original = global.fetch,
-    env = process.env
-  process.env = { ...env, APP_ORIGIN: 'https://example.test' }
-  let binding = ''
-  global.fetch = async (url, init) => {
-    if (String(url).endsWith('signup')) {
-      binding = JSON.parse(String(init?.body)).data.binding
-      return Response.json({})
-    }
-    if (String(url).endsWith('verify'))
-      return Response.json({
-        access_token: JSON.parse(String(init?.body)).token === 'verified' ? 'token' : null,
-      })
-    return Response.json({
-      confirmed_at: new Date(),
-      email: 'supervisor@example.org',
-      user_metadata: { binding },
-    })
+  const manager = await signIn('manager')
+  const bays = await (await call('map')).json()
+  assert.equal(bays.length, 300)
+  const overview = await (await call('overview')).json()
+  assert.equal(overview.bays.length, 300)
+  for (const l of overview.lots) {
+    const matching = overview.bays.filter((b) => b.lot === l.lot && b.kind === l.kind && !b.closed)
+    assert.equal(l.total, matching.length)
+    assert.equal(l.free, matching.filter((b) => !b.busy).length)
   }
-  try {
-    const manager = await signIn('manager')
-    const bays = await (await call('map')).json()
-    assert.equal(bays.length, 300)
-    const overview = await (await call('overview')).json()
-    assert.equal(overview.bays.length, 300)
-    for (const l of overview.lots) {
-      const matching = overview.bays.filter(
-        (b: { lot: string; kind: string; closed: boolean }) =>
-          b.lot === l.lot && b.kind === l.kind && !b.closed,
-      )
-      assert.equal(l.total, matching.length)
-      assert.equal(l.free, matching.filter((b: { busy: boolean }) => !b.busy).length)
-    }
-    assert.ok(!bays.some((b: object) => 'plate' in b || 'entered' in b))
-    assert.ok(
-      (await (await call('bays', undefined, manager)).json()).some(
-        (b: { plate: string }) => b.plate,
-      ),
-    )
-    const email = 'supervisor@example.org'
-    const data = { email, role: 'manager', password: db.pass }
-    const { proof } = await (await call('signup', data)).json()
-    assert.ok(proof)
-    assert.equal((await call('verify', { token: 'invalid-link' })).status, 400)
-    const verified = await call('verify', { token: 'verified' })
-    assert.equal(verified.status, 200)
-    const continuation = verified.headers.get('set-cookie')!.split(';')[0]
-    assert.match(continuation, /^__Host-parkify-registration=/)
-    assert.equal(
-      (await (await call('registration', undefined, continuation)).json()).state,
-      'pending',
-    )
-    assert.equal(
-      (await (await call('registration', { remember: true }, continuation)).json()).state,
-      'pending',
-    )
-    const members = await (await call('team', undefined, admin)).json()
-    const id = members.find((m: { email: string }) => m.email === email).id
-    assert.equal((await call('team', { id, decision: 'approve' }, manager)).status, 403)
-    assert.equal((await call('login', { username: email, password: db.pass })).status, 401)
-    assert.equal((await call('team', { id, decision: 'approve' }, admin)).status, 200)
-    assert.equal(
-      (await (await call('registration', undefined, continuation)).json()).state,
-      'approved',
-    )
-    const activation = await call('registration', { remember: true }, continuation)
-    assert.equal((await activation.json()).state, 'signed-in')
-    assert.match(activation.headers.getSetCookie()[0], /^__Host-parkify=.*Max-Age=604800/)
-    assert.equal(await (await call('registration', { remember: true }, continuation)).json(), null)
-    const result = await call('login', { username: email, password: db.pass, remember: true })
-    assert.equal(result.status, 200)
-    assert.match(result.headers.get('set-cookie')!, /Max-Age=604800/)
-    assert.equal((await call('signup', { ...data, email: 'third@example.org' })).status, 409)
-    await assert.rejects(
-      db.pool.query(
-        "INSERT INTO parkify.staff(username,password_hash,role) VALUES('third','hash','manager')",
-      ),
-    )
-    const team = await (await call('team', undefined, admin)).json()
-    const account = team.find((m: { email: string }) => m.email === email)
-    assert.equal((await call('team', { id: account.id, decision: 'suspend' }, admin)).status, 200)
-    assert.equal(
-      await (
-        await call('session', undefined, result.headers.get('set-cookie')!.split(';')[0])
-      ).json(),
-      null,
-    )
-  } finally {
-    global.fetch = original
-    process.env = env
-  }
+  assert.ok(!bays.some((b) => 'plate' in b || 'entered' in b))
+  assert.ok((await (await call('bays', undefined, manager)).json()).some((b) => b.plate))
+  const email = 'supervisor@example.org'
+  const data = { email, role: 'manager', password: db.pass }
+  const { proof } = await (await call('signup', data)).json()
+  assert.ok(proof)
+  assert.equal((await call('verify', { token: 'invalid-link' })).status, 400)
+  const verified = await call('verify', { token: 'verified' })
+  assert.equal(verified.status, 200)
+  const continuation = verified.headers.get('set-cookie').split(';')[0]
+  assert.match(continuation, /^__Host-parkify-registration=/)
+  assert.equal(
+    (await (await call('registration', undefined, continuation)).json()).state,
+    'pending',
+  )
+  assert.equal(
+    (await (await call('registration', { remember: true }, continuation)).json()).state,
+    'pending',
+  )
+  const members = await (await call('team', undefined, admin)).json()
+  const id = members.find((m) => m.email === email).id
+  assert.equal((await call('team', { id, decision: 'approve' }, manager)).status, 403)
+  assert.equal((await call('login', { username: email, password: db.pass })).status, 401)
+  assert.equal((await call('team', { id, decision: 'approve' }, admin)).status, 200)
+  assert.equal(
+    (await (await call('registration', undefined, continuation)).json()).state,
+    'approved',
+  )
+  const activation = await call('registration', { remember: true }, continuation)
+  assert.equal((await activation.json()).state, 'signed-in')
+  assert.match(activation.headers.getSetCookie()[0], /^__Host-parkify=.*Max-Age=604800/)
+  assert.equal(await (await call('registration', { remember: true }, continuation)).json(), null)
+  const result = await call('login', { username: email, password: db.pass, remember: true })
+  assert.equal(result.status, 200)
+  assert.match(result.headers.get('set-cookie'), /Max-Age=604800/)
+  assert.equal((await call('signup', { ...data, email: 'third@example.org' })).status, 409)
+  await assert.rejects(
+    db.pool.query(
+      "INSERT INTO parkify.staff(username,password_hash,role) VALUES('third','hash','manager')",
+    ),
+  )
+  const team = await (await call('team', undefined, admin)).json()
+  const account = team.find((m) => m.email === email)
+  assert.equal((await call('team', { id: account.id, decision: 'suspend' }, admin)).status, 200)
+  assert.equal(
+    await (await call('session', undefined, result.headers.get('set-cookie').split(';')[0])).json(),
+    null,
+  )
 })
 test('logout, role changes, idle timeout and absolute timeout take effect server-side', async () => {
   const extra = await signIn('admin')

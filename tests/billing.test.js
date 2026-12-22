@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calculate, minute, type Tariff } from '../shared/billing'
+import { calculate, minute } from '../frontend/shared/billing.js'
 const hour = 60 * minute
 const day = 24 * hour
 test('weekly cap skips daily reset and bills overstay without a new grace period', () => {
@@ -11,7 +11,7 @@ test('weekly cap skips daily reset and bills overstay without a new grace period
     first: 2500,
     next: 1200,
     lost: 25000,
-  } as const
+  }
   assert.equal(calculate(rate, day + 1).parking, 31300)
   assert.equal(calculate(rate, 7 * day).parking, 70000)
   assert.equal(calculate(rate, 7 * day + 1).parking, 71200)
@@ -24,8 +24,7 @@ const car = {
   lost: 25000,
   graceMinutes: 10,
   dailyCap: 10000,
-} as const
-
+}
 test('waive through ten minutes, then bill started hours measured from entry', () => {
   for (const [ms, expected] of [
     [0, 0],
@@ -54,7 +53,7 @@ test('cap independent entry-based windows, never restart the base rate or grace'
   assert.equal(calculate({ ...car, policy: 'hourly_v1' }, day).parking, 30100)
 })
 test('constant-time formula matches explicit hourly charging over several days', () => {
-  const rates: Tariff[] = [
+  const rates = [
     car,
     { ...car, first: 1000, next: 500, dailyCap: 4000 },
     { ...car, first: 5000, next: 2500, dailyCap: 20000 },
