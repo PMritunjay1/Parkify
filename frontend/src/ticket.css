@@ -104,15 +104,19 @@
 .ticketScan strong {
   margin-top: -6px;
 }
-.stub details {
-  margin: 8px var(--inset) 0;
-  padding: 0;
-  border: none;
-  color: var(--green);
+.ticketNumber {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin: 6px var(--inset) 0;
+  font-size: var(--control);
 }
-.stub code {
-  margin: 6px 0;
-  word-break: break-all;
+.ticketNumber strong {
+  font-size: 1.25em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
 }
 .lane .stub .rules,
 .stub .charges {
@@ -174,8 +178,7 @@
   }
   .ticketBrand img,
   .ticketScan:before,
-  .ticketScan:after,
-  .stub details {
+  .ticketScan:after {
     display: none;
   }
   .ticketBrand small,
@@ -207,14 +210,8 @@
   .ticketScan strong {
     margin: 0;
   }
-  .stub .printedId {
-    display: block;
-    font: 8pt monospace;
-    overflow-wrap: anywhere;
-  }
-}
-@media screen {
-  .printedId {
-    display: none;
+  .ticketNumber {
+    font-size: 10pt;
+    margin: 1mm 0;
   }
 }

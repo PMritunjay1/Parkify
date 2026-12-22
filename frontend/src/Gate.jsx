@@ -59,6 +59,9 @@ function Ticket({ stay, entry }) {
         />
         <strong>{stay.exited ? 'Receipt reference' : 'Scan at the exit gate'}</strong>
       </div>
+      <div className="ticketNumber">
+        Ticket number <strong>{stay.ticketNumber}</strong>
+      </div>
       <button
         className="printTicket"
         onClick={(event) => {
@@ -74,11 +77,6 @@ function Ticket({ stay, entry }) {
         <Printer size={17} />
         Print {stay.exited ? 'receipt' : 'ticket'}
       </button>
-      <details>
-        <summary>Ticket ID for manual lookup</summary>
-        <code>{stay.id}</code>
-      </details>
-      <span className="printedId">{stay.id}</span>
       {entry ? (
         <>
           <Rules rate={stay.rate} />
@@ -299,7 +297,7 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
                       ? 'Type DL01AB1234 or scan a pass'
                       : kiosk
                         ? 'Scan ticket'
-                        : 'Scan ticket or enter plate'
+                        : 'Scan QR, enter 8 digits or plate'
                   }
                   autoCapitalize="characters"
                   autoComplete="off"

@@ -240,13 +240,12 @@ export function Records({ admin }) {
           <p>
             {time(row.entered)} {row.exited && ' → ' + time(row.exited)}
           </p>
-          <details>
-            <summary>Ticket reference</summary>
-            <code>{row.id}</code>
-            {row.legacy_id && <p>Old ticket {row.legacy_id}</p>}
-          </details>
+          <p>
+            Ticket number <strong>{row.ticketNumber}</strong>
+          </p>
+          {row.legacy_id && <p>Old ticket {row.legacy_id}</p>}
           {admin && !row.exited && (
-            <a href={'/exit?ticket=' + encodeURIComponent(row.id)}>Inspect / assisted checkout</a>
+            <a href={'/exit?ticket=' + row.ticketNumber}>Inspect / assisted checkout</a>
           )}
           {admin && row.exited && Date.now() - Date.parse(row.exited) < 300000 && (
             <button
