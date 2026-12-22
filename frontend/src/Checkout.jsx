@@ -1,46 +1,23 @@
 import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import type { Stay } from '../shared/parking'
-import { api, cash, message, time } from './client'
-type Payment = {
-  image?: string
-  amount: number
-  expires?: string
-  receipt?: Stay
-  expired?: boolean
-  demo?: boolean
-  channel?: 'upi' | 'card'
-}
-
-export function Checkout({
-  stay,
-  kiosk,
-  admin,
-  paid,
-  hold,
-}: {
-  stay: Stay
-  kiosk: boolean
-  admin: boolean
-  paid: (r: Stay) => void
-  hold: (active: boolean) => void
-}) {
+import { api, cash, message, time } from './client.js'
+export function Checkout({ stay, kiosk, admin, paid, hold }) {
   const [lost, mark] = useState(false)
-  const [pending, set] = useState<Payment>()
+  const [pending, set] = useState()
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   const [key, rekey] = useState(() => crypto.randomUUID())
   const amount = stay.due + (lost ? stay.lostFee : 0)
-  async function request(method: 'cash' | 'upi' | 'verify' | 'demo' | 'card') {
+  async function request(method) {
     wait(true)
     hold(true)
     fail('')
     try {
       if (method === 'cash') {
-        paid(await api<Stay>('exit', { id: stay.id, key, lost, amount }))
+        paid(await api('exit', { id: stay.id, key, lost, amount }))
         return
       }
-      const response = await api<Payment>('upi', {
+      const response = await api('upi', {
         id: stay.id,
         amount,
         check: method === 'verify',
@@ -155,12 +132,12 @@ export function Checkout({
       )}
       {pending?.image && (
         <>
-          {Date.parse(pending.expires!) > Date.now() && (
+          {Date.parse(pending.expires) > Date.now() && (
             <img width="220" src={pending.image} alt="Razorpay UPI QR" />
           )}
           <p>
-            UPI · Valid until {time(pending.expires!)}. Waiting for Razorpay confirmation. Do not
-            pay twice.
+            UPI · Valid until {time(pending.expires)}. Waiting for Razorpay confirmation. Do not pay
+            twice.
           </p>
           <button disabled={busy} onClick={() => void request('verify')}>
             Check payment status

@@ -1,8 +1,6 @@
 import { useRef, useState, useEffect } from 'react'
-import type { VehicleSuggestion } from './VehicleVision'
 import { Camera as CameraIcon } from 'lucide-react'
-
-function frame(video: HTMLVideoElement, plate: boolean) {
+function frame(video, plate) {
   const canvas = document.createElement('canvas')
   const w = video.videoWidth,
     h = video.videoHeight
@@ -10,7 +8,7 @@ function frame(video: HTMLVideoElement, plate: boolean) {
   const height = plate ? Math.min(width / 4, h) : width
   canvas.width = plate ? 960 : 640
   canvas.height = plate ? 240 : 640
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (plate) ctx.filter = 'grayscale(1) contrast(150%)'
   ctx.drawImage(
     video,
@@ -25,7 +23,7 @@ function frame(video: HTMLVideoElement, plate: boolean) {
   )
   return ctx
 }
-async function readPlate(canvas: HTMLCanvasElement) {
+async function readPlate(canvas) {
   const { createWorker, PSM } = await import('tesseract.js')
   const base = location.origin + '/ocr/'
   const worker = await createWorker('eng', 1, {
@@ -46,19 +44,8 @@ async function readPlate(canvas: HTMLCanvasElement) {
     await worker.terminate()
   }
 }
-
-export function Camera({
-  plate,
-  onRead,
-  autoOpen = false,
-  onVehicle,
-}: {
-  plate: boolean
-  onRead: (value: string) => void
-  autoOpen?: boolean
-  onVehicle?: (suggestion: VehicleSuggestion | undefined) => void
-}) {
-  const video = useRef<HTMLVideoElement>(null)
+export function Camera({ plate, onRead, autoOpen = false, onVehicle }) {
+  const video = useRef(null)
   const [open, toggle] = useState(autoOpen)
   const [busy, setBusy] = useState(false)
   const [visionNote, setVisionNote] = useState('')
@@ -70,8 +57,8 @@ export function Camera({
   useEffect(() => {
     if (!open) return
     const current = ++generation.current
-    let stream: MediaStream | undefined
-    let timer: number | undefined
+    let stream
+    let timer
     async function start() {
       try {
         const camera = await navigator.mediaDevices.getUserMedia({
@@ -83,7 +70,7 @@ export function Camera({
           return
         }
         stream = camera
-        const v = video.current!
+        const v = video.current
         v.srcObject = camera
         await v.play()
         if (plate) return
@@ -117,12 +104,12 @@ export function Camera({
       stream?.getTracks().forEach((t) => t.stop())
     }
   }, [open, plate])
-  async function inferVehicle(v: HTMLVideoElement) {
+  async function inferVehicle(v) {
     const canvas = document.createElement('canvas')
     canvas.width = v.videoWidth
     canvas.height = v.videoHeight
-    canvas.getContext('2d')!.drawImage(v, 0, 0)
-    const { classifyVehicle } = await import('./VehicleVision')
+    canvas.getContext('2d').drawImage(v, 0, 0)
+    const { classifyVehicle } = await import('./VehicleVision.js')
     return classifyVehicle(canvas)
   }
   async function detectVehicle() {
@@ -155,7 +142,6 @@ export function Camera({
     setBusy(true)
     try {
       const plateImage = frame(v, true).canvas
-      // If the operator skips the full-vehicle step, also try classification from this frame.
       const detect = vehicleAttempted.current
         ? Promise.resolve()
         : inferVehicle(v)

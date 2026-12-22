@@ -1,21 +1,21 @@
-export const cash = (value: number) => '₹' + (value / 100).toLocaleString('en-IN')
-export const time = (value: string) =>
+export const cash = (value) => '₹' + (value / 100).toLocaleString('en-IN')
+export const time = (value) =>
   new Date(value).toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata',
     dateStyle: 'medium',
     timeStyle: 'short',
   }) + ' IST'
-export function message(e: unknown) {
+export function message(e) {
   return e instanceof Error ? e.message : 'Something went wrong.'
 }
-export async function api<T>(path: string, data?: unknown): Promise<T> {
-  let res: Response
+export async function api(path, data) {
+  let res
   try {
     res = await fetch('/api/' + path, {
       method: data === undefined ? 'GET' : 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Parkify': '1' },
       body: JSON.stringify(data),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(28000),
       cache: 'no-store',
     })
   } catch {

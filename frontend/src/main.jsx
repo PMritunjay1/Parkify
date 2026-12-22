@@ -1,23 +1,22 @@
-import { useRef, useState, useCallback, useEffect, Component, type ReactNode } from 'react'
+import { useRef, useState, useCallback, useEffect, Component } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LockKeyhole, LogOut } from 'lucide-react'
 import '@fontsource-variable/manrope/index.css'
 import './styles.css'
 import './floor.css'
-import { Availability } from './Availability'
-import { Express, Records, Reports } from './Operations'
+import { Availability } from './Availability.jsx'
+import { Express, Records, Reports } from './Operations.jsx'
 import { lazy, Suspense } from 'react'
-import { Staff, Team, roleNames, ConfirmEmail, Registration } from './Staff'
-import { HelpInbox } from './Help'
-import { ParkingMap } from './Map'
-const Gate = lazy(() => import('./Gate').then((m) => ({ default: m.Gate })))
-import { Admin } from './Admin'
-import { api, message } from './client'
-import type { User, Kind, AvailabilityRow, Bay } from '../shared/parking'
-import { routes, resolvePage, isPublic, type Page } from '../shared/routes'
+import { Staff, Team, roleNames, ConfirmEmail, Registration } from './Staff.jsx'
+import { HelpInbox } from './Help.jsx'
+import { ParkingMap } from './Map.jsx'
+const Gate = lazy(() => import('./Gate.jsx').then((m) => ({ default: m.Gate })))
+import { Admin } from './Admin.jsx'
+import { api, message } from './client.js'
+import { routes, resolvePage, isPublic } from '../shared/routes.js'
 const page = resolvePage(location.pathname)
-const path = (target: Page) => routes[target]
-const go = (target: Page) => location.assign(path(target))
+const path = (target) => routes[target]
+const go = (target) => location.assign(path(target))
 const requestedPath = new URLSearchParams(location.search).get('next')
 const requestedUrl =
   requestedPath && requestedPath.startsWith('/') && !requestedPath.startsWith('//')
@@ -26,11 +25,11 @@ const requestedUrl =
 const requestedPage =
   requestedUrl?.origin === location.origin ? resolvePage(requestedUrl.pathname) : undefined
 const cameraRequested = new URLSearchParams(location.search).get('camera') === '1'
-const destination = (target: Page) =>
+const destination = (target) =>
   path(target) +
   (requestedPage === target && requestedUrl?.searchParams.get('camera') === '1' ? '?camera=1' : '')
 const returnPage = requestedPage && !isPublic(requestedPage) ? requestedPage : undefined
-const signInPath = (target?: Page) =>
+const signInPath = (target) =>
   routes.login +
   (target && !isPublic(target)
     ? '?next=' +
@@ -40,15 +39,14 @@ const signInPath = (target?: Page) =>
     : '')
 if (page && location.pathname !== path(page))
   history.replaceState(null, '', path(page) + location.search + location.hash)
-
-const home: Record<User['role'], Page> = {
+const home = {
   admin: 'admin',
   manager: 'reports',
   records: 'records',
   operator: 'gate',
   kiosk: 'gate',
 }
-function allowed(user: User, target: Page) {
+function allowed(user, target) {
   return (
     user.role === 'admin' ||
     target === home[user.role] ||
@@ -73,8 +71,8 @@ function Contact() {
             try {
               await api('contact', Object.fromEntries(new FormData(e.currentTarget)))
               setSent(true)
-            } catch (e) {
-              setError(message(e))
+            } catch (e2) {
+              setError(message(e2))
             } finally {
               setBusy(false)
             }
@@ -103,10 +101,10 @@ function App() {
   const [ready, setReady] = useState(false)
   useEffect(() => {
     if (!page || isPublic(page)) return
-    const hide = (event: PageTransitionEvent) => {
+    const hide = (event) => {
       if (event.persisted) document.body.hidden = true
     }
-    const restore = (event: PageTransitionEvent) => {
+    const restore = (event) => {
       if (event.persisted) location.reload()
     }
     window.addEventListener('pagehide', hide)
@@ -116,19 +114,19 @@ function App() {
       window.removeEventListener('pageshow', restore)
     }
   }, [])
-  const [kind, choose] = useState<Kind>('Compact')
-  const [lots, setLots] = useState<AvailabilityRow[]>([])
-  const [bays, setBays] = useState<Bay[]>([])
-  const [updated, setUpdated] = useState<Date | null>(null)
+  const [kind, choose] = useState('Compact')
+  const [lots, setLots] = useState([])
+  const [bays, setBays] = useState([])
+  const [updated, setUpdated] = useState(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState(null)
   const sequence = useRef(0)
   const leaving = useRef(false)
   const refresh = useCallback(async () => {
     const attempt = ++sequence.current
     try {
-      const next = await api<{ lots: AvailabilityRow[]; bays: Bay[]; updated: string }>('overview')
+      const next = await api('overview')
       if (attempt !== sequence.current) return
       setLots(next.lots)
       setBays(next.bays)
@@ -145,10 +143,8 @@ function App() {
     try {
       localStorage.removeItem('accessToken')
       localStorage.removeItem('userRole')
-    } catch {
-      /* Storage may be unavailable in private browsing. */
-    }
-    void api<User | null>('session')
+    } catch {}
+    void api('session')
       .then(setUser)
       .catch(() => setNotice('Could not connect to Parkify. Check your connection and try again.'))
       .finally(() => setReady(true))
@@ -179,7 +175,7 @@ function App() {
     const verify = async () => {
       if (!user || document.hidden) return
       try {
-        const current = await api<User | null>('session')
+        const current = await api('session')
         if (
           mounted &&
           (!current || current.username !== user.username || current.role !== user.role)
@@ -207,7 +203,7 @@ function App() {
         destination(returnPage && allowed(user, returnPage) ? returnPage : home[user.role]),
       )
   }, [ready, user, notice])
-  const nav = (target: Page, label: string) => (
+  const nav = (target, label) => (
     <a className="nav" aria-current={page === target ? 'page' : undefined} href={path(target)}>
       {label}
     </a>
@@ -347,7 +343,7 @@ function App() {
     </>
   )
 }
-class Boundary extends Component<{ children: ReactNode }> {
+class Boundary extends Component {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
@@ -364,7 +360,7 @@ class Boundary extends Component<{ children: ReactNode }> {
   }
 }
 const confirmation = new URLSearchParams(location.hash.slice(1)).get('confirmation_token')
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById('root')).render(
   <Boundary>
     {confirmation ? (
       <ConfirmEmail token={confirmation} />

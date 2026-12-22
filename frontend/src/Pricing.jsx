@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import { calculate, minute, type Tariff, type Breakdown } from '../shared/billing'
-import { cash } from './client'
-
-function duration(ms: number) {
+import { calculate, minute } from '../shared/billing.js'
+import { cash } from './client.js'
+function duration(ms) {
   const seconds = Math.ceil(ms / 1000)
   const parts = [Math.floor(seconds / 3600) + ' h', (Math.floor(seconds / 60) % 60) + ' min']
   if (seconds % 60) parts.push((seconds % 60) + ' s')
   return parts.join(' ')
 }
-export function Rules({ rate }: { rate: Tariff }) {
+export function Rules({ rate }) {
   return (
     <p className="rules">
       {rate.policy !== 'hourly_v1' ? (
@@ -30,18 +29,7 @@ export function Rules({ rate }: { rate: Tariff }) {
     </p>
   )
 }
-
-export function BreakdownView({
-  bill,
-  rate,
-  penalty = 0,
-  received = null,
-}: {
-  bill: Breakdown
-  rate: Tariff
-  penalty?: number
-  received?: number | null
-}) {
+export function BreakdownView({ bill, rate, penalty = 0, received = null }) {
   const actual = received === null ? bill.parking : received - penalty
   return (
     <dl className="charges">
@@ -90,8 +78,7 @@ export function BreakdownView({
     </dl>
   )
 }
-
-export function Estimator({ rate }: { rate: Tariff }) {
+export function Estimator({ rate }) {
   const [hours, setHours] = useState(2)
   const [minutes, setMinutes] = useState(0)
   const bill = calculate(rate, (hours * 60 + minutes) * minute)

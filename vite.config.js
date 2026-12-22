@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-// Keep OCR assets on the same origin in both dev and production.
 mkdirSync('public/ocr', { recursive: true })
 for (const [source, target] of [
   ['tesseract.js/dist/worker.min.js', 'worker.js'],
@@ -21,6 +21,13 @@ const pages = [
   'login',
 ]
 export default defineConfig({
+  root: 'frontend',
+  publicDir: '../public',
   plugins: [react()],
-  build: { assetsInlineLimit: 0, rollupOptions: { input: pages.map((page) => page + '.html') } },
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true,
+    assetsInlineLimit: 0,
+    rollupOptions: { input: pages.map((page) => resolve('frontend', page + '.html')) },
+  },
 })

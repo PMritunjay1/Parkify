@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
-import type { User } from '../shared/parking'
-import { api, message } from './client'
+import { api, message } from './client.js'
 export const roleNames = {
   admin: 'Super admin',
   manager: 'Manager',
@@ -8,7 +7,7 @@ export const roleNames = {
   records: 'Records',
   kiosk: 'Kiosk',
 }
-export function ConfirmEmail({ token }: { token: string }) {
+export function ConfirmEmail({ token }) {
   const [result, show] = useState('Confirming your email…')
   useEffect(() => {
     history.replaceState(null, '', location.pathname)
@@ -28,28 +27,23 @@ export function ConfirmEmail({ token }: { token: string }) {
     </main>
   )
 }
-type RegistrationState = {
-  role: 'manager' | 'operator'
-  email: string
-  state: 'pending' | 'approved' | 'closed'
-}
-export function Registration({ done }: { done: (user: User) => void }) {
-  const [data, setData] = useState<RegistrationState | null>(null)
+export function Registration({ done }) {
+  const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, fail] = useState('')
   const [remember, setRemember] = useState(false)
   const [waiting, setWaiting] = useState(false)
   useEffect(() => {
     let cancelled = false
-    let timer: number
+    let timer
     async function check() {
       try {
-        const current = await api<RegistrationState | null>('registration')
+        const current = await api('registration')
         if (cancelled) return
         setData(current)
         fail('')
         if (waiting && current?.state === 'approved') {
-          const result = await api<{ state: string; user?: User }>('registration', { remember })
+          const result = await api('registration', { remember })
           if (cancelled) return
           if (result.user) {
             done(result.user)
@@ -131,9 +125,8 @@ export function Registration({ done }: { done: (user: User) => void }) {
     </main>
   )
 }
-
-export function Staff({ done }: { done: (user: User) => void }) {
-  const [stage, set] = useState<'login' | 'signup' | 'verify' | 'remember' | 'pending'>('login')
+export function Staff({ done }) {
+  const [stage, set] = useState('login')
   const [username, name] = useState(''),
     [password, pass] = useState(''),
     [role, choose] = useState('operator')
@@ -142,14 +135,14 @@ export function Staff({ done }: { done: (user: User) => void }) {
     [show, reveal] = useState(false)
   const [error, fail] = useState(''),
     [busy, wait] = useState(false)
-  const login = () => api<User>('login', { username: username.trim(), password, remember })
+  const login = () => api('login', { username: username.trim(), password, remember })
   useEffect(() => {
     if (stage !== 'pending' && stage !== 'verify') return
     let cancelled = false
-    let timer: number
+    let timer
     const check = async () => {
       try {
-        const response = await api<{ pending: boolean; verified: boolean }>('status', { proof })
+        const response = await api('status', { proof })
         if (cancelled) return
         if (stage === 'verify' && (response.verified || !response.pending)) {
           set('remember')
@@ -185,7 +178,7 @@ export function Staff({ done }: { done: (user: User) => void }) {
     try {
       if (signing) done(await login())
       if (stage === 'signup') {
-        const result = await api<{ proof: string }>('signup', {
+        const result = await api('signup', {
           email: username.trim(),
           password,
           role,
@@ -194,7 +187,6 @@ export function Staff({ done }: { done: (user: User) => void }) {
         set('verify')
         reveal(false)
       }
-
       if (stage === 'remember') set('pending')
     } catch (e) {
       fail(message(e))
@@ -218,7 +210,7 @@ export function Staff({ done }: { done: (user: User) => void }) {
       </h1>
       {first && (
         <div className="picker">
-          {(['login', 'signup'] as const).map((s) => (
+          {['login', 'signup'].map((s) => (
             <button
               disabled={busy}
               key={s}
@@ -339,21 +331,20 @@ export function Staff({ done }: { done: (user: User) => void }) {
     </section>
   )
 }
-type Member = { id: string; email: string | null; username: string | null; enabled: boolean | null }
-function memberName(member: Member, admin: boolean) {
+function memberName(member, admin) {
   if (member.email) return member.email
   if (member.username && !/^pf-[0-9a-f]{8}$/i.test(member.username)) return member.username
   return admin ? 'Manager' : 'Attendant'
 }
-export function Team({ admin }: { admin: boolean }) {
-  const [rows, update] = useState<Member[]>([]),
+export function Team({ admin }) {
+  const [rows, update] = useState([]),
     [busy, wait] = useState(true),
     [error, fail] = useState('')
-  async function load(id?: string, decision?: string) {
+  async function load(id, decision) {
     wait(true)
     fail('')
     try {
-      update(await api<Member[]>('team', id ? { id, decision } : undefined))
+      update(await api('team', id ? { id, decision } : undefined))
     } catch (e) {
       fail(message(e))
     } finally {

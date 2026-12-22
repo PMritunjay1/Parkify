@@ -1,7 +1,7 @@
-import { Estimator } from './Pricing'
+import { Estimator } from './Pricing.jsx'
 import { CarFront, Bike, Truck, RefreshCw, Navigation, MapPin } from 'lucide-react'
-import { kinds, projected, recommend, type Kind, type AvailabilityRow } from '../shared/parking'
-import { Scene } from './Scene'
+import { kinds, projected, recommend } from '../shared/parking.js'
+import { Scene } from './Scene.jsx'
 export const labels = {
   Auto: 'Three-wheeler',
   Compact: 'Car',
@@ -9,7 +9,7 @@ export const labels = {
   Large: 'SUV / Van',
 }
 const icons = { Auto: CarFront, Compact: CarFront, Motorcycle: Bike, Large: Truck }
-export function VehiclePicker({ kind, choose }: { kind: Kind; choose: (k: Kind) => void }) {
+export function VehiclePicker({ kind, choose }) {
   return (
     <div className="picker" aria-label="Vehicle type">
       {kinds.map((k) => {
@@ -24,21 +24,7 @@ export function VehiclePicker({ kind, choose }: { kind: Kind; choose: (k: Kind) 
     </div>
   )
 }
-export function Availability({
-  lots,
-  kind,
-  choose,
-  refresh,
-  updated,
-  error,
-}: {
-  lots: AvailabilityRow[]
-  kind: Kind
-  choose: (k: Kind) => void
-  refresh: () => void
-  updated: Date | null
-  error: string
-}) {
+export function Availability({ lots, kind, choose, refresh, updated, error }) {
   const visible = lots.filter((l) => l.kind === kind)
   const rate = visible[0]?.rate
   const total = visible.reduce((sum, l) => sum + l.total, 0)

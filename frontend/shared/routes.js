@@ -8,9 +8,8 @@ export const routes = {
   reports: '/reports',
   express: '/express',
   contact: '/contact',
-} as const
-export type Page = keyof typeof routes
-export const legacy: Record<Page, string> = {
+}
+export const legacy = {
   lots: '/index.html',
   login: '/login.html',
   gate: '/entry_gate.html',
@@ -21,15 +20,15 @@ export const legacy: Record<Page, string> = {
   express: '/express.html',
   contact: '/contact.html',
 }
-export function resolvePage(pathname: string): Page | undefined {
+export function resolvePage(pathname) {
   const normalized = pathname.replace(/\/+$/, '') || '/'
-  return (Object.keys(routes) as Page[]).find(
+  return Object.keys(routes).find(
     (p) =>
       routes[p] === normalized ||
       legacy[p] === normalized ||
       legacy[p].replace(/\.html$/, '') === normalized,
   )
 }
-export function isPublic(page: Page) {
+export function isPublic(page) {
   return ['lots', 'login', 'express', 'contact'].includes(page)
 }

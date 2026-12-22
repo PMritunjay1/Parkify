@@ -1,16 +1,13 @@
-import { Rules, BreakdownView } from './Pricing'
+import { Rules, BreakdownView } from './Pricing.jsx'
 import { useEffect, useState, useRef } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Printer } from 'lucide-react'
-import { type Stay, type Kind, type AvailabilityRow } from '../shared/parking'
-import { VehiclePicker, labels } from './Availability'
-import { cash, api, message, time } from './client'
-import type { VehicleSuggestion } from './VehicleVision'
-import { Camera } from './Camera'
-import { RequestHelp } from './Help'
-import { Checkout } from './Checkout'
-
-function Ticket({ stay, entry }: { stay: Stay; entry: boolean }) {
+import { VehiclePicker, labels } from './Availability.jsx'
+import { cash, api, message, time } from './client.js'
+import { Camera } from './Camera.jsx'
+import { RequestHelp } from './Help.jsx'
+import { Checkout } from './Checkout.jsx'
+function Ticket({ stay, entry }) {
   const valid = new Date(Date.parse(stay.entered) + 7 * 86400000).toISOString()
   const weekly = stay.rate.policy === 'weekly'
   return (
@@ -63,7 +60,7 @@ function Ticket({ stay, entry }: { stay: Stay; entry: boolean }) {
       <button
         className="quiet"
         onClick={(event) => {
-          const ticket = event.currentTarget.closest('article')!
+          const ticket = event.currentTarget.closest('article')
           ticket.classList.add('printing')
           try {
             window.print()
@@ -78,22 +75,11 @@ function Ticket({ stay, entry }: { stay: Stay; entry: boolean }) {
     </article>
   )
 }
-
-export function Gate({
-  admin,
-  kiosk,
-  mode,
-  autoCamera = false,
-}: {
-  admin: boolean
-  kiosk: boolean
-  mode: 'entry' | 'lookup'
-  autoCamera?: boolean
-}) {
+export function Gate({ admin, kiosk, mode, autoCamera = false }) {
   const entry = mode === 'entry'
-  const [kind, choose] = useState<Kind>('Compact')
-  const scanner = useRef<HTMLInputElement>(null)
-  const submitButton = useRef<HTMLButtonElement>(null)
+  const [kind, choose] = useState('Compact')
+  const scanner = useRef(null)
+  const submitButton = useRef(null)
   const [input, setInput] = useState(() =>
     entry
       ? (() => {
@@ -105,7 +91,7 @@ export function Gate({
         })()
       : new URLSearchParams(location.search).get('ticket') || '',
   )
-  const [rows, setRows] = useState<Stay[]>([])
+  const [rows, setRows] = useState([])
   const referenceReady = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(input.trim())
   useEffect(() => {
     if (!rows.length) (referenceReady ? submitButton : scanner).current?.focus()
@@ -115,13 +101,13 @@ export function Gate({
   const [busy, wait] = useState(false)
   const [opening, open] = useState(false)
   const [held, hold] = useState(false)
-  const [rates, load] = useState<AvailabilityRow[]>([])
+  const [rates, load] = useState([])
   const [review, confirmPlate] = useState(false)
-  const [suggestion, setSuggestion] = useState<VehicleSuggestion>()
+  const [suggestion, setSuggestion] = useState()
   const [rateError, setRateError] = useState('')
   const refreshRates = () => {
     setRateError('')
-    void api<AvailabilityRow[]>('lots')
+    void api('lots')
       .then(load)
       .catch((e) => {
         load([])
@@ -135,9 +121,7 @@ export function Gate({
     setInput('')
     try {
       sessionStorage.removeItem('parkify-express-pass')
-    } catch {
-      /* storage unavailable */
-    }
+    } catch {}
     fail('')
     open(false)
     hold(false)
@@ -168,23 +152,21 @@ export function Gate({
       return () => clearTimeout(timer)
     }
   }, [rows, input, error, entry, busy, opening, held, kiosk])
-  async function submit(value: string) {
+  async function submit(value) {
     if (busy) return
     wait(true)
     fail('')
     try {
       if (entry) {
-        const stay = await api<Stay>(
+        const stay = await api(
           'entry',
           value.trim().length === 36 ? { pass: value.trim() } : { plate: value, kind, key },
         )
         setRows([stay])
         try {
           sessionStorage.removeItem('parkify-express-pass')
-        } catch {
-          /* storage unavailable */
-        }
-      } else setRows(await api<Stay[]>('lookup', { query: value }))
+        } catch {}
+      } else setRows(await api('lookup', { query: value }))
     } catch (e) {
       fail(message(e))
     } finally {

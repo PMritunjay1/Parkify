@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import type { Kind, Report, Stay, Bay } from '../shared/parking'
-import { api, message, time, cash } from './client'
-import { VehiclePicker, labels } from './Availability'
-
+import { api, message, time, cash } from './client.js'
+import { VehiclePicker, labels } from './Availability.jsx'
 export function Express() {
-  const [kind, choose] = useState<Kind>('Compact')
-  const [pass, setPass] = useState<{ id: string; expires: string } | null>(null)
+  const [kind, choose] = useState('Compact')
+  const [pass, setPass] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [plate, setPlate] = useState('')
@@ -64,8 +62,8 @@ export function Express() {
             setError('')
             try {
               setPass(await api('prepare', { plate, kind }))
-            } catch (e) {
-              setError(message(e))
+            } catch (e2) {
+              setError(message(e2))
             } finally {
               setBusy(false)
             }
@@ -100,17 +98,8 @@ export function Express() {
     </section>
   )
 }
-type History = {
-  items: (Pick<
-    Stay,
-    'id' | 'plate' | 'bay' | 'entered' | 'exited' | 'received' | 'demo' | 'upi' | 'lot' | 'kind'
-  > & {
-    legacy_id: number | null
-  })[]
-  more: boolean
-}
-export function Records({ admin }: { admin: boolean }) {
-  const [data, set] = useState<History>()
+export function Records({ admin }) {
+  const [data, set] = useState()
   const [note, notify] = useState('')
   const [filters, change] = useState({
     term: '',
@@ -122,14 +111,14 @@ export function Records({ admin }: { admin: boolean }) {
   })
   const [offset, move] = useState(0)
   const [pageSize, resize] = useState(25)
-  const [lots, setLots] = useState<string[]>([])
+  const [lots, setLots] = useState([])
   useEffect(() => {
-    api<{ lot: string }[]>('lots')
+    api('lots')
       .then((rows) => setLots([...new Set(rows.map((r) => r.lot))]))
       .catch((e) => notify(message(e)))
   }, [])
   const [busy, wait] = useState(false)
-  async function search(start: number) {
+  async function search(start) {
     wait(true)
     notify('')
     try {
@@ -141,7 +130,7 @@ export function Records({ admin }: { admin: boolean }) {
       wait(false)
     }
   }
-  function update(field: string, value: string) {
+  function update(field, value) {
     set(undefined)
     change({ ...filters, [field]: value })
   }
@@ -279,11 +268,11 @@ export function Records({ admin }: { admin: boolean }) {
   )
 }
 export function Reports() {
-  const [data, set] = useState<Report>([])
+  const [data, set] = useState([])
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date())
   const [end, choose] = useState(today)
   const [filter, search] = useState('')
-  const [sort, order] = useState<'day' | 'cash' | 'entries' | 'exits' | 'occupied'>('day')
+  const [sort, order] = useState('day')
   const [desc, reverse] = useState(true)
   const rows = data
     .filter((r) => r.day.includes(filter.trim()))
@@ -294,7 +283,7 @@ export function Reports() {
     fail('')
     set([])
     if (end && end <= today)
-      api<Report>('report?end=' + end)
+      api('report?end=' + end)
         .then((value) => {
           if (active) set(value)
         })
@@ -308,7 +297,7 @@ export function Reports() {
   }, [end, today])
   async function pdf() {
     try {
-      const { download } = await import('./ReportPdf')
+      const { download } = await import('./ReportPdf.js')
       await download(rows, end)
     } catch (e) {
       fail(message(e))
@@ -344,7 +333,7 @@ export function Reports() {
         </label>
         <label>
           Sort by
-          <select value={sort} onChange={(e) => order(e.target.value as typeof sort)}>
+          <select value={sort} onChange={(e) => order(e.target.value)}>
             <option value="day">Date</option>
             <option value="cash">Revenue</option>
             <option value="entries">Entries</option>
@@ -377,7 +366,7 @@ export function Reports() {
           Print
         </button>
       </div>
-      {(['cash', 'occupied'] as const).map((key) => (
+      {['cash', 'occupied'].map((key) => (
         <div key={key}>
           <h2>{key === 'cash' ? 'Revenue collected' : 'Occupied bays'}</h2>
           {rows.map((r) => (
@@ -406,7 +395,7 @@ export function Reports() {
     </section>
   )
 }
-const eventLabels: Record<string, string> = {
+const eventLabels = {
   enter: 'Vehicle entered',
   express: 'Express entry',
   'demo-exit': 'Demo UPI payment and exit',
@@ -415,13 +404,13 @@ const eventLabels: Record<string, string> = {
   'lost-ticket': 'Exit with lost ticket',
   'release-request': 'Barrier reopening requested',
 }
-export function Activity({ bays }: { bays: Bay[] }) {
-  const [events, set] = useState<{ action: string; created_at: string; bay: string }[]>([])
+export function Activity({ bays }) {
+  const [events, set] = useState([])
   const [error, fail] = useState('')
   useEffect(() => {
     const poll = () => {
       if (!document.hidden)
-        api<typeof events>('activity')
+        api('activity')
           .then((items) => {
             set(items)
             fail('')

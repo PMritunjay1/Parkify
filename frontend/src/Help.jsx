@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, message } from './client'
-type Request = { id: string; gate: 'entry' | 'exit'; body: string; created_at: string }
-export function RequestHelp({ gate }: { gate: 'entry' | 'exit' }) {
+import { api, message } from './client.js'
+export function RequestHelp({ gate }) {
   const [reason, setReason] = useState('Ticket or scanner problem')
   const [result, setResult] = useState('')
   const [busy, setBusy] = useState(false)
@@ -43,12 +42,12 @@ export function RequestHelp({ gate }: { gate: 'entry' | 'exit' }) {
   )
 }
 export function HelpInbox() {
-  const [requests, setRequests] = useState<Request[]>([])
+  const [requests, setRequests] = useState([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function load() {
     try {
-      setRequests(await api<Request[]>('assistance'))
+      setRequests(await api('assistance'))
       setError('')
     } catch (e) {
       setError(message(e))

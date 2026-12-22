@@ -1,20 +1,9 @@
 import { useEffect, useState } from 'react'
-import type { Bay, Kind } from '../shared/parking'
-import { api, time, message } from './client'
-import { Activity } from './Operations'
-import { labels } from './Availability'
-export function ParkingMap({
-  staff = false,
-  source,
-  kind,
-  timestamp,
-}: {
-  staff?: boolean
-  source?: Bay[]
-  kind?: Kind
-  timestamp?: Date
-}) {
-  const [fetched, set] = useState<Bay[]>([]),
+import { api, time, message } from './client.js'
+import { Activity } from './Operations.jsx'
+import { labels } from './Availability.jsx'
+export function ParkingMap({ staff = false, source, kind, timestamp }) {
+  const [fetched, set] = useState([]),
     [error, fail] = useState('')
   const bays = source ?? fetched
   const [lot, change] = useState(''),
@@ -29,7 +18,7 @@ export function ParkingMap({
       if (document.hidden || busy) return
       busy = true
       try {
-        const result = await api<Bay[]>(staff ? 'bays' : 'map')
+        const result = await api(staff ? 'bays' : 'map')
         if (!done) {
           set(result)
           fail('')
@@ -59,7 +48,7 @@ export function ParkingMap({
   const level = allBays.filter((b) => !kind || b.kind === kind)
   const openCount = level.filter((b) => !b.closed).length
   const bay = level.find((b) => b.code === code)
-  const state = (b: Bay) => (b.closed ? 'Closed' : b.busy ? 'Occupied' : 'Vacant')
+  const state = (b) => (b.closed ? 'Closed' : b.busy ? 'Occupied' : 'Vacant')
   const vacant = level.filter((b) => !b.closed && !b.busy).length
   return (
     <section className="floor" id="parking-map">

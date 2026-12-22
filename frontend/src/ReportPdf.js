@@ -1,6 +1,5 @@
 import { jsPDF } from 'jspdf'
-import type { Report } from '../shared/parking'
-export function download(rows: Report, end: string) {
+export function download(rows, end) {
   const doc = new jsPDF()
   doc.setFillColor(6, 65, 58)
   doc.rect(0, 0, 210, 42, 'F')

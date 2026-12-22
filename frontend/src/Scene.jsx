@@ -1,22 +1,10 @@
-// Oblique projection keeps the cars, road markings and curbs on the same plane.
-type Point = [number, number, number]
-function xy([x, y, z]: Point) {
+function xy([x, y, z]) {
   return [248 + (x - y) * 0.92, 31 + (x + y) * 0.44 - z]
 }
-function face(points: Point[], fill: string) {
+function face(points, fill) {
   return <polygon points={points.map((p) => xy(p).join(',')).join(' ')} fill={fill} />
 }
-function block(
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  d: number,
-  h: number,
-  top: string,
-  front: string,
-  side: string,
-) {
+function block(x, y, z, w, d, h, top, front, side) {
   return (
     <g>
       {face(
@@ -49,7 +37,7 @@ function block(
     </g>
   )
 }
-function Car({ x, y, color }: { x: number; y: number; color: string }) {
+function Car({ x, y, color }) {
   const [a, b] = xy([x, y, 0])
   return (
     <g transform={`translate(${a},${b - 31})`}>

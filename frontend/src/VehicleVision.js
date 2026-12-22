@@ -1,6 +1,4 @@
-import type { Kind } from '../shared/parking'
-export type VehicleSuggestion = { kind: Kind; confidence: number; label: string }
-export function toVehicleKind(label: string): Kind | undefined {
+export function toVehicleKind(label) {
   if (/jinrikisha|rickshaw|tricycle|three.wheeler/i.test(label)) return 'Auto'
   if (/motor scooter|moped|motorcycle|motorbike/i.test(label)) return 'Motorcycle'
   if (
@@ -12,10 +10,8 @@ export function toVehicleKind(label: string): Kind | undefined {
   if (/sports car|racer|cab,|taxi|convertible|beach wagon|passenger car|car wheel/i.test(label))
     return 'Compact'
 }
-let model: Promise<import('@tensorflow/tfjs').LayersModel> | undefined
-export async function classifyVehicle(
-  canvas: HTMLCanvasElement,
-): Promise<VehicleSuggestion | undefined> {
+let model
+export async function classifyVehicle(canvas) {
   const tf = await import('@tensorflow/tfjs')
   const { IMAGENET_CLASSES } = await import('@tensorflow-models/mobilenet/dist/imagenet_classes')
   await tf.ready()
@@ -32,7 +28,7 @@ export async function classifyVehicle(
       .div(127.5)
       .sub(1)
       .expandDims(0)
-    return (network.predict(input) as import('@tensorflow/tfjs').Tensor).reshape([-1])
+    return network.predict(input).reshape([-1])
   })
   try {
     const values = await scores.data()
@@ -42,7 +38,6 @@ export async function classifyVehicle(
     })).sort((a, b) => b.probability - a.probability)
     const top = ranked[0]
     const kind = toVehicleKind(top.label)
-    // ImageNet's broad vehicle labels are suggestions. Require driver/staff confirmation.
     return kind && top.probability >= 0.25
       ? { kind, confidence: top.probability, label: top.label }
       : undefined

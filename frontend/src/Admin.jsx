@@ -1,17 +1,16 @@
-import { ParkingMap } from './Map'
-import { Activity } from './Operations'
+import { ParkingMap } from './Map.jsx'
+import { Activity } from './Operations.jsx'
 import { useCallback, useState, useEffect } from 'react'
-import type { Bay, Message, Report } from '../shared/parking'
-import { api, cash, message } from './client'
-export function Admin({ refresh }: { refresh: () => void }) {
-  const [report, setReport] = useState<Report>([])
-  const [bays, setBays] = useState<Bay[]>([])
-  const [messages, setMessages] = useState<Message[]>([])
+import { api, cash, message } from './client.js'
+export function Admin({ refresh }) {
+  const [report, setReport] = useState([])
+  const [bays, setBays] = useState([])
+  const [messages, setMessages] = useState([])
   const [lot, choose] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const load = useCallback(
-    async (path?: string, body?: object) => {
+    async (path, body) => {
       setBusy(true)
       setError('')
       try {
@@ -19,11 +18,7 @@ export function Admin({ refresh }: { refresh: () => void }) {
           await api(path, body)
           refresh()
         }
-        const [r, b, m] = await Promise.all([
-          api<Report>('report'),
-          api<Bay[]>('bays'),
-          api<Message[]>('messages'),
-        ])
+        const [r, b, m] = await Promise.all([api('report'), api('bays'), api('messages')])
         setReport(r)
         setBays(b)
         setMessages(m)
@@ -44,7 +39,7 @@ export function Admin({ refresh }: { refresh: () => void }) {
     const timer = setInterval(async () => {
       if (document.hidden) return
       try {
-        const updated = await api<Bay[]>('bays')
+        const updated = await api('bays')
         if (!cancelled) setBays(updated)
       } catch (e) {
         if (!cancelled) setError(message(e))
