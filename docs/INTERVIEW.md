@@ -1,4 +1,21 @@
-# Interview guide
+# Parkify interview guide
+
+[Overview](../README.md) · [Architecture diagrams](ARCHITECTURE.md) · [Demo instructions](DEVELOPMENT.md) · [Résumé wording](RESUME.md)
+
+## How would you explain it to a recruiter?
+
+> I built Parkify to handle a problem that appears as soon as a car park has two entry lanes. Two attendants can both see one remaining space. I moved the assignment into PostgreSQL so that only one ticket can claim that bay. Drivers can prepare a QR pass in advance, and staff can also read a plate with a camera. I tested six simultaneous lanes locally and compared two ways to distribute vehicles across lots.
+
+## What did you change from the first version?
+
+The [original project](FEATURE-AUDIT.md) used separate page scripts and a Python API. The upgraded version preserves nine direct routes while sharing React components and TypeScript rules. A same-origin Netlify function uses parameterized SQL through `pg`. PostgreSQL owns the constraints and durable state. I kept migration scripts for historical stays and preserved their pricing. The main benefit of TypeScript here is sharing the estimator and allocation logic across browser and server. Runtime input still needs validation with Zod.
+
+## What is the end-to-end flow?
+
+1. A driver checks availability. The API reads the lot totals and public map in one repeatable-read snapshot. A 30-minute express pass can carry the registration to the lane.
+2. The attendant confirms the vehicle details. The server rechecks capacity and commits a stay. A printed ticket identifies that stay. Billing starts at admission.
+3. Exit staff scan the ticket, review the charge and confirm settlement. The server updates the stay and records the audit event. Only a successful result triggers the simulated barrier.
+4. Managers review the seven-day report. An overnight stay counts toward each applicable occupancy snapshot. Its revenue belongs to the settlement date in IST.
 
 ## What makes the project distinct?
 
@@ -20,9 +37,11 @@ Run `npm run evaluate`. Each seed creates six hours of minute-level demand at th
 | 42   |      650 |                 116 |               41.05 |              3.46 |                 100 |             16.67 |
 | 2026 |      619 |                  80 |               40.65 |              3.84 |                 100 |             25.00 |
 
+**How to reproduce the résumé number.** [The evaluator](../scripts/evaluate.ts) samples one occupancy gap per minute for 360 minutes per seed. Average the three unrounded means because the traces are equally long. The result is 41.69 percentage points for first-fit and 3.79 for Parkify. Sum the three arrival counts to get 1,879 and the three rejection counts to get 308 per policy. The unequal simulated lots deliberately differ from the three equal-size demo lots.
+
 Both policies admit whenever aggregate compatible space exists. Rejections were identical, as expected. The measurements support a narrower claim about balance in these synthetic scenarios. They cannot establish lower walking time, lower emissions or improvements on a real campus.
 
-Run `npm run benchmark`. Six async lanes share a three-connection pool. In one local Windows run, 90 admissions yielded 90 distinct plates and 90 distinct bays. Transaction p95 was about 196 ms, including pool wait. A later run with the tariff migration measured about 104 ms on the same machine. Run-to-run variation and other host workloads prevent attributing the difference to the schema. The run excludes browser, HTTP, cold starts and WAN latency. Repeat with staging traffic and report the environment and variance before making a throughput claim.
+Run `npm run benchmark`. The [local benchmark](../scripts/benchmark.ts) uses six concurrent workers sharing a three-connection pool. In a Windows run, 90 admissions yielded 90 distinct plates and 90 distinct bays. The 95th percentile was 283 ms including pool wait. The sample includes local database work and excludes the network, HTTP handler, camera, printer and function cold starts. For a résumé, the distinct assignment count is more defensible than a latency target based on one machine.
 
 ## How do two gates avoid double booking?
 
@@ -36,22 +55,38 @@ The gate, fee, bay and audit changes need one transaction. One stateless functio
 
 ## How are authentication and abuse handled?
 
-Staff accounts are provisioned out of band. Passwords use salted scrypt. The browser receives an opaque random cookie. The database stores a digest, checks idle and absolute expiry and reads the current role. Polling the session never extends it. State changes require matching origin, JSON and a custom header. Admin checks happen on the server. A leaked browser cookie can still be replayed until revocation, so HTTPS and short sessions matter.
+Attendants and managers verify their email and require supervisor approval. A manager approves attendants and a super admin approves managers. Two unique seat numbers enforce the active manager limit even when approvals race. The remaining roles are provisioned administratively. Email confirmation alone cannot authorize a gate request. Passwords use salted scrypt. The browser receives an opaque random cookie. The database stores a digest, checks idle and absolute expiry and reads the current role. Polling the session never extends it. State changes require matching origin, JSON and a custom header. Admin checks happen on the server. A leaked browser cookie can still be replayed until revocation, so HTTPS and short sessions matter.
 
 Provider DDoS filtering, edge limits and database quotas address different failure modes. Many students may share one campus NAT. Test thresholds and monitor 429s before rollout. Per-account throttles can temporarily block a legitimate user. A distributed flood still requires provider support. The system has no guarantee against all outages.
 
 ## How do you calculate a ticket in constant time?
 
-Store prices in integer paise. For a new ticket return zero parking cost through 10 minutes. Otherwise round the elapsed duration up to H whole hours from entry. Let F be the first-hour fee, R the additional-hour fee, C the daily maximum and L = max(0, H − 24).
+Use integer paise. The [billing function](../shared/billing.ts) handles three policy versions. For a new weekly ticket, waive parking through minute 10. After that, let H be the elapsed hours rounded up from entry, F the first-hour fee, R each additional hour and C the weekly maximum. Set L = max(0, H − 168).
 
-- The first window costs min(C, F + min(H − 1, 23) × R).
-- Complete later windows cost floor(L / 24) × min(C, 24 × R).
-- The partial final window costs min(C, (L mod 24) × R).
-- Sum these and add one authorized lost-ticket fee if applicable.
+- First window costs min(C, F + min(H − 1, 167) × R).
+- Complete later windows cost floor(L / 168) × min(C, 168 × R).
+- The remainder costs min(C, (L mod 168) × R).
+- Add the authorized lost-ticket charge once, outside the parking cap.
 
-This uses constant time and space even for a year-long stay. Midnight has no special meaning. Only the first window gets the grace period and first-hour charge. For example, a car at 8 hours would cost ₹109 before the cap. The receipt shows ₹9 saved and ₹100 payable. At 25 hours the second window adds ₹12.
+No loop depends on the length of the stay. This takes O(1) time and space. A car costs ₹0 at 10 minutes, ₹25 at 11 minutes, ₹37 at 61 minutes, ₹700 at 168 hours and ₹712 one minute later. Entry time anchors each window. There is no new grace period or base charge after a week. A tariff change only affects later entries.
 
 The browser estimates. PostgreSQL supplies the time and immutable tariff. The server locks the ticket, recalculates and rejects an outdated amount with 409. A receipt uses its recorded exit time and recorded amount. Tests compare the closed-form calculation with charging hour by hour for 240 hours per fixture.
+
+## Follow-up questions to practise
+
+**Why are there two QR codes?** An express pass lets staff retrieve proposed vehicle details before arrival. It expires after 30 minutes and holds no bay. A ticket identifies a committed stay. A copied QR cannot establish vehicle ownership or payment. Staff still check the vehicle.
+
+**Why use PostgreSQL instead of an in-memory lock?** Requests can reach different function instances. A process-local lock cannot coordinate them. Database locks are released on transaction completion. Unique constraints remain effective even if two gates submit different categories for the same plate.
+
+**What if payment succeeds and the network fails?** Look up the receipt first. For optional live UPI, resume the provider check against the stored QR and amount. Pending attempts block cash collection. Production rollout would need reconciliation, verified callbacks and refunds. The hosted demo uses simulated digital payments. [Settlement details](LANES.md)
+
+**How accurate is the AI?** MobileNet suggests a category and Tesseract reads characters locally. I integrated pretrained tools. I have no field accuracy figure. A useful test would measure exact plate matches and category confusion across lighting, camera angles and vehicle types. Staff can correct suggestions or type manually.
+
+**How live is the map?** The visible homepage refreshes every 30 seconds. The cards and map agree because they share a snapshot and vehicle filter. Public data omits plates. Only the admission transaction decides availability. If a vehicle leaves without recorded checkout, a physical audit is necessary.
+
+**How would you test queue reduction?** Compare arrival-to-service times at similar demand and staffing. Record p50 and p95 wait, scan failure rate, service duration and abandonment. The [queue simulation](GATES.md#queue-experiment) uses assumed service times. The allocation experiment measures a different outcome.
+
+**What would break first at a busy station?** Measure lock wait by category, pool wait, provider quotas and p95 end-to-end latency. For multiple independent sites, scope assignment locks and inventory by facility and class. Keep uniqueness constraints and repeat race tests. Add gate device identities, safety interlocks and departure sensing before controlling hardware.
 
 ## What would you demonstrate?
 
