@@ -96,6 +96,9 @@ function Contact() {
     </section>
   )
 }
+function PageLoader() {
+  return <div className="pageLoader" role="status" aria-label="Loading page" />
+}
 function App() {
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -147,7 +150,7 @@ function App() {
     }
     void api<User | null>('session')
       .then(setUser)
-      .catch(() => setNotice('Unable to check your session.'))
+      .catch(() => setNotice('Could not connect to Parkify. Check your connection and try again.'))
       .finally(() => setReady(true))
   }, [])
   useEffect(() => {
@@ -184,7 +187,7 @@ function App() {
           expired()
         else if (mounted) setNotice('')
       } catch {
-        if (mounted) setNotice('Unable to check your session. Retrying when connected.')
+        if (mounted) setNotice('Connection interrupted. We’ll retry automatically.')
       }
     }
     const timer = user ? setInterval(verify, 60000) : undefined
@@ -219,7 +222,7 @@ function App() {
           </button>
           <nav>
             {nav('lots', 'Availability')}
-            {!user && nav('express', 'Express pass')}
+            {ready && !user && nav('express', 'Express pass')}
             {user && allowed(user, 'gate') && nav('gate', 'Entry')}
             {user && allowed(user, 'exit') && nav('exit', 'Search & exit')}
             {user && allowed(user, 'records') && nav('records', 'Records')}
@@ -227,7 +230,9 @@ function App() {
             {user?.role === 'admin' && nav('admin', 'Admin')}
             {nav('contact', 'Contact')}
           </nav>
-          {user ? (
+          {!ready ? (
+            <span className="navPlaceholder" aria-hidden="true" />
+          ) : user ? (
             <button
               className="outline"
               onClick={async () => {
@@ -254,7 +259,7 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        <Suspense fallback={<p role="status">Loading…</p>}>
+        <Suspense fallback={<PageLoader />}>
           {notice && <p role="alert">{notice}</p>}
 
           {page === 'lots' && <Availability {...{ lots, kind, choose, updated, refresh, error }} />}
@@ -275,9 +280,13 @@ function App() {
               <a href={path(home[user.role])}>Open your dashboard</a>
             </section>
           )}
-          {page && !isPublic(page) && !ready && <p role="status">Checking your session…</p>}
+          {page &&
+            !notice &&
+            ((page === 'login' && (!ready || user)) || (!isPublic(page) && !user)) && (
+              <PageLoader />
+            )}
           {page && !isPublic(page) && ready && !user && notice && (
-            <a href={signInPath(page)}>Sign in</a>
+            <button onClick={() => location.reload()}>Try again</button>
           )}
           {page === 'contact' && <Contact />}
           {page === 'login' && ready && !user && (
@@ -289,7 +298,6 @@ function App() {
               }
             />
           )}
-          {page === 'login' && !ready && <p role="status">Checking your session…</p>}
 
           {(page === 'gate' || page === 'exit') && user && allowed(user, page) && (
             <Gate
@@ -329,11 +337,11 @@ function App() {
       <footer className="wrap between">
         <span>Parkify · Parking operations</span>
         {user ? (
-          <span>
-            {user.username} · {roleNames[user.role]}
-          </span>
+          <span>Signed in as {roleNames[user.role]}</span>
         ) : (
-          <span>{import.meta.env.DEV ? 'Local simulation' : 'Gate-based availability'}</span>
+          ready && (
+            <span>{import.meta.env.DEV ? 'Local simulation' : 'Gate-based availability'}</span>
+          )
         )}
       </footer>
     </>

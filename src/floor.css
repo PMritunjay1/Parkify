@@ -31,6 +31,42 @@
 .member button {
   text-transform: capitalize;
 }
+.memberState {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.navPlaceholder {
+  width: 125px;
+  height: 42px;
+}
+.pageLoader {
+  width: min(100%, 510px);
+  margin: 24px auto;
+  height: 190px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(var(--line), var(--line)) 24px 28px / 45% 24px no-repeat,
+    linear-gradient(#edf3ee, #edf3ee) 24px 75px / calc(100% - 48px) 36px no-repeat,
+    linear-gradient(#edf3ee, #edf3ee) 24px 128px / calc(100% - 48px) 36px no-repeat,
+    white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pageLoader {
+    animation: loadingPage 1s ease-in-out infinite alternate;
+  }
+  @keyframes loadingPage {
+    from {
+      opacity: 0.45;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
 .levels button {
   background: #edf3ee;
   color: var(--pine);

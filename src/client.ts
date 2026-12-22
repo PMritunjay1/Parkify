@@ -27,6 +27,11 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
       res.status === 429 ? 'Too many requests. Wait a minute.' : 'Unexpected server response.',
     )
   })
-  if (!res.ok) throw new Error(reply.error + (reply.requestId ? ' Ref. ' + reply.requestId : ''))
+  if (!res.ok)
+    throw new Error(
+      typeof reply?.error === 'string'
+        ? reply.error
+        : 'Unable to complete the request. Please try again.',
+    )
   return reply
 }

@@ -340,9 +340,14 @@ export function Staff({ done }: { done: (user: User) => void }) {
   )
 }
 type Member = { id: string; email: string | null; username: string | null; enabled: boolean | null }
+function memberName(member: Member, admin: boolean) {
+  if (member.email) return member.email
+  if (member.username && !/^pf-[0-9a-f]{8}$/i.test(member.username)) return member.username
+  return admin ? 'Manager' : 'Attendant'
+}
 export function Team({ admin }: { admin: boolean }) {
   const [rows, update] = useState<Member[]>([]),
-    [busy, wait] = useState(false),
+    [busy, wait] = useState(true),
     [error, fail] = useState('')
   async function load(id?: string, decision?: string) {
     wait(true)
@@ -363,7 +368,8 @@ export function Team({ admin }: { admin: boolean }) {
     <section className="panel wide staff">
       <div className="between">
         <h2>
-          {admin ? 'Managers' : 'Attendants'} · {rows.filter((r) => r.enabled).length} active
+          {admin ? 'Managers' : 'Attendants'}
+          {rows.length > 0 && ' · ' + rows.filter((r) => r.enabled).length + ' active'}
         </h2>
         <button className="quiet" disabled={busy} onClick={() => void load()}>
           Refresh team
@@ -373,16 +379,18 @@ export function Team({ admin }: { admin: boolean }) {
         <p role="status">Two-manager limit reached. Suspend one before approving another.</p>
       )}
       {error && <p role="alert">{error}</p>}
+      {!busy && !error && !rows.length && <p>No staff or pending applications.</p>}
       {rows.map((m) => (
         <div className="member" key={m.id}>
           <div>
-            <strong>{m.email || m.username}</strong>
-            <br />
-            <small>
+            <strong>{memberName(m, admin)}</strong>
+            <span className="memberState">
               {m.username
-                ? m.username + ' · ' + (m.enabled ? 'Active' : 'Suspended')
+                ? m.enabled
+                  ? 'Active'
+                  : 'Suspended'
                 : 'Email verified · Pending approval'}
-            </small>
+            </span>
           </div>
           {(m.username ? [m.enabled ? 'suspend' : 'restore'] : ['approve', 'reject']).map((d) => (
             <button
@@ -390,7 +398,7 @@ export function Team({ admin }: { admin: boolean }) {
               className="outline"
               disabled={busy || (full && ['restore', 'approve'].includes(d))}
               onClick={() => {
-                if (confirm(d + ' access for ' + (m.email || m.username) + '?')) void load(m.id, d)
+                if (confirm(d + ' access for ' + memberName(m, admin) + '?')) void load(m.id, d)
               }}
             >
               {d}
