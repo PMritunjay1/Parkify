@@ -260,14 +260,17 @@ export async function handle(req: Request, ip: string, pool: Pool, origin: strin
       return respond(
         (
           await pool.query(
-            'SELECT id,email,body,resolved FROM parkify.messages WHERE NOT resolved ORDER BY created_at LIMIT 50',
+            'SELECT id,email,body,resolved FROM parkify.messages WHERE gate IS NULL AND NOT resolved ORDER BY created_at LIMIT 50',
           )
         ).rows,
       )
     if (route === 'POST /api/resolve') {
       const { id } = z.strictObject({ id: z.uuid() }).parse(body)
       await transaction(pool, async (db) => {
-        const result = await db.query('UPDATE parkify.messages SET resolved=true WHERE id=$1', [id])
+        const result = await db.query(
+          'UPDATE parkify.messages SET resolved=true WHERE id=$1 AND gate IS NULL AND NOT resolved',
+          [id],
+        )
         if (!result.rowCount) throw new Problem(404, 'Message not found.')
         await audit(db, user.id, 'resolve', id)
       })

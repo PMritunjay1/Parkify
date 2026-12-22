@@ -321,6 +321,12 @@ test('kiosk assistance is visible to attendants and supervisors, and can only be
   assert.equal((await call('assistance', undefined, records)).status, 403)
   const items = await (await call('assistance', undefined, operator)).json()
   const id = items[0].id
+  const inbox = await (await call('messages', undefined, admin)).json()
+  assert.equal(
+    inbox.some((message: { id: string }) => message.id === id),
+    false,
+  )
+  assert.equal((await call('resolve', { id }, admin)).status, 404)
   assert.equal((await call('assistance/resolve', { id }, records)).status, 403)
   assert.equal((await call('assistance/resolve', { id }, operator)).status, 200)
   assert.equal((await call('assistance/resolve', { id }, operator)).status, 409)
