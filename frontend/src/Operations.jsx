@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { api, message, time, cash } from './client.js'
 import { VehiclePicker, labels } from './Availability.jsx'
+import { registration } from '../shared/plate.js'
 export function Express() {
   const [kind, choose] = useState('Compact')
   const [pass, setPass] = useState(null)
@@ -58,10 +59,16 @@ export function Express() {
         <form
           onSubmit={async (e) => {
             e.preventDefault()
+            const parsed = registration(plate)
+            if (parsed.error) {
+              setError(parsed.error)
+              return
+            }
+            setPlate(parsed.number)
             setBusy(true)
             setError('')
             try {
-              setPass(await api('prepare', { plate, kind }))
+              setPass(await api('prepare', { plate: parsed.number, kind }))
             } catch (e2) {
               setError(message(e2))
             } finally {
@@ -80,7 +87,10 @@ export function Express() {
               maxLength={24}
               value={plate}
               placeholder="DL01AB1234"
-              onChange={(e) => setPlate(e.target.value)}
+              onChange={(e) => {
+                setPlate(e.target.value)
+                setError('')
+              }}
               disabled={busy}
             />
           </label>

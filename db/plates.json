@@ -1,0 +1,13 @@
+{
+  "states": "AP AR AS BR CG GA GJ HR HP JH KA KL MP MH MN ML MZ NL OD PB RJ SK TN TG TR UP UK WB",
+  "territories": "AN CH DD DL JK LA LD PY",
+  "legacy": "DN OR TS UA",
+  "standard": "^([A-Z]{2})([0-9]{1,2})([A-Z]{0,3})([0-9]{4})$",
+  "bharat": "^([0-9]{2})BH([0-9]{4})([A-HJ-NP-Z]{1,2})$",
+  "invalid": "Enter a registration such as UP52BF1491 or 24BH1234AA. Use four final digits for a state plate.",
+  "unknown": "Unknown state or Union Territory code. Check the first two letters.",
+  "number": "The registration number must be between 0001 and 9999.",
+  "district": "The registration office code cannot be zero.",
+  "year": "Check the BH year. Use the two-digit registration year from 2021 onwards.",
+  "characters": "Use English letters, digits, spaces or hyphens only."
+}

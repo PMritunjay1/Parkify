@@ -120,7 +120,7 @@ test('deny cross-origin requests, malformed payloads, role and session bypasses'
 test('six parallel entries balance lots, identical retry returns original ticket', async () => {
   const requests = Array.from({ length: 6 }, (_, i) => ({
     kind: 'Compact',
-    plate: 'dl-01-ab-000' + i,
+    plate: 'dl-01-ab-000' + (i || 6),
     key: uuid(),
   }))
   const results = await Promise.all(
@@ -129,13 +129,15 @@ test('six parallel entries balance lots, identical retry returns original ticket
   assert.equal(new Set(results.map((r) => r.bay)).size, 6)
   assert.deepEqual(results.map((r) => r.bay[0]).sort(), ['A', 'A', 'B', 'B', 'C', 'C'])
   const first = results[0]
-  assert.equal((await (await call('entry', requests[0], operator)).json()).id, first.id)
+  const replay = await (await call('entry', requests[0], operator)).json()
+  assert.equal(replay.id, first.id)
+  assert.equal(replay.replayed, true)
   assert.equal(
     (await call('entry', { ...requests[1], key: requests[0].key }, operator)).status,
     409,
   )
   assert.equal(
-    (await call('entry', { ...requests[0], plate: 'DL01AB0000', key: uuid() }, operator)).status,
+    (await call('entry', { ...requests[0], plate: 'DL01AB0006', key: uuid() }, operator)).status,
     409,
   )
   assert.equal((await call('bays', { code: first.bay, closed: true }, admin)).status, 409)
@@ -159,7 +161,7 @@ test('only one gate wins the last bay, maintenance excludes closed bays', async 
   assert.equal((await call('bays', { code: 'B1', closed: false }, admin)).status, 200)
 })
 test('exact server price, one receipt under contention, lost ticket requires admin', async () => {
-  const query = 'DL01AB0000'
+  const query = 'DL01AB0006'
   await db.pool.query(
     "UPDATE parkify.stays SET entered=now()-interval '89 minutes' WHERE plate=$1",
     [query],
@@ -416,6 +418,51 @@ test('map redaction, email verification, approval scope, manager seats and suspe
     null,
   )
 })
+test('plate rules, concurrent pass creation, active tickets and re-entry after checkout', async () => {
+  const staff = operator
+  const post = (plate) => call('entry', { plate, kind: 'Compact', key: uuid() }, staff)
+  for (const value of [
+    'XX01AB1234',
+    'UP00AB1234',
+    'UP52BF0000',
+    'UP52BF123',
+    'UP52BF12345',
+    'UP52ABCD1234',
+    'DL$1AB9876',
+    '20BH1234AA',
+    '24BH0000A',
+    '24BH1234IO',
+    '99BH1234AA',
+  ]) {
+    assert.equal((await post(value)).status, 400, value)
+  }
+  const data = { plate: 'dl-1-ab 4876', kind: 'Compact' }
+  const passes = await Promise.all([
+    call('prepare', data),
+    call('prepare', { ...data, plate: 'DL01AB4876' }),
+  ])
+  assert.deepEqual(
+    passes.map((r) => r.status),
+    [201, 201],
+  )
+  const pass = (await passes[0].json()).id
+  const second = (await passes[1].json()).id
+  const stay = await (await call('entry', { pass }, staff)).json()
+  assert.equal(stay.plate, 'DL01AB4876')
+  assert.equal((await post('dl 1 ab 4876')).status, 409)
+  assert.equal((await call('entry', { pass: second }, staff)).status, 409)
+  assert.equal((await call('prepare', data)).status, 409)
+  assert.equal((await call('entry/check', { plate: data.plate })).status, 401)
+  assert.deepEqual(await (await call('entry/check', { plate: data.plate }, staff)).json(), {
+    parked: true,
+  })
+  assert.equal(
+    (await call('exit', { id: stay.id, amount: 0, lost: false, key: uuid() }, staff)).status,
+    200,
+  )
+  assert.equal((await post(data.plate)).status, 201)
+})
+
 test('logout, role changes, idle timeout and absolute timeout take effect server-side', async () => {
   const extra = await signIn('admin')
   await call('logout', {}, extra)

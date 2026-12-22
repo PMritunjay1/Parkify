@@ -18,6 +18,7 @@ from .core import (
     rows,
     supervisor,
 )
+from .plates import aliases, lookup_numbers, plate
 
 router = APIRouter()
 kinds = ("Compact", "Motorcycle", "Auto", "Large")
@@ -52,17 +53,26 @@ class Bay(Form):
     closed: StrictBool
 
 
-def plate(value):
-    value = re.sub("[ -]", "", value.strip().upper())
-    require(
-        re.fullmatch(
-            r"(?:[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2})",
-            value,
-        ),
-        400,
-        "Enter a valid registration such as DL01AB1234.",
+class PlateCheck(Form):
+    plate: str = Field(max_length=24)
+
+
+def active(db, number):
+    return one(
+        db,
+        "SELECT 1 FROM parkify.stays WHERE plate=ANY(%s) AND exited IS NULL",
+        aliases(number),
     )
-    return value
+
+
+def lock_plate(db, number):
+    # Coordinate public pass preparation and admission, including different vehicle classes.
+    db.execute("SELECT pg_advisory_xact_lock(4183,hashtext(%s))", (number,))
+
+
+@router.post("/entry/check")
+def check(data: PlateCheck, user=lane, db=database):
+    return {"parked": bool(active(db, plate(data.plate)))}
 
 
 def availability(db):
@@ -193,13 +203,21 @@ def ticket(db, id):
 @router.post("/prepare", status_code=201)
 def prepare(data: Vehicle, request: Request, db=database):
     limit(db, "prepare:" + request.client.host, 12)
-    db.execute("DELETE FROM parkify.passes WHERE expires<=now()")
-    return one(
-        db,
-        "INSERT INTO parkify.passes(plate,kind) VALUES(%s,%s) RETURNING id,expires",
-        plate(data.plate),
-        data.kind,
-    )
+    number = plate(data.plate)
+    with db.transaction():
+        lock_plate(db, number)
+        db.execute("DELETE FROM parkify.passes WHERE expires<=now()")
+        require(
+            not active(db, number),
+            409,
+            "This vehicle already has an active ticket. Complete checkout before registering again.",
+        )
+        return one(
+            db,
+            "INSERT INTO parkify.passes(plate,kind) VALUES(%s,%s) RETURNING id,expires",
+            number,
+            data.kind,
+        )
 
 
 @router.post("/entry", status_code=201)
@@ -219,6 +237,7 @@ def admit(data: Entry | Express, user=lane, db=database):
             )
             data = Entry(**record)
         number = plate(data.plate)
+        lock_plate(db, number)
         # A fresh statement after the class lock sees the previous committed allocation.
         db.execute(
             "SELECT pg_advisory_xact_lock(4182,%s::integer)", (kinds.index(data.kind),)
@@ -231,7 +250,7 @@ def admit(data: Entry | Express, user=lane, db=database):
         if prior:
             existing = ticket(db, prior["id"])
             require(
-                prior["plate"] == number
+                prior["plate"] in aliases(number)
                 and prior["admitted_by"] == user["id"]
                 and existing["kind"] == data.kind,
                 409,
@@ -242,16 +261,22 @@ def admit(data: Entry | Express, user=lane, db=database):
                 409,
                 "Pass already used. Prepare a new pass.",
             )
-            return existing
+            return {**existing, "replayed": True}
         require(
-            not one(
-                db,
-                "SELECT 1 FROM parkify.stays WHERE plate=%s AND exited IS NULL",
-                number,
-            ),
+            not active(db, number),
             409,
-            "This vehicle is already parked.",
+            "This vehicle is already parked. Use Search & exit to find the active ticket.",
         )
+        if scan:
+            require(
+                one(
+                    db,
+                    "SELECT 1 FROM parkify.passes WHERE id=%s AND expires>clock_timestamp()",
+                    data.key,
+                ),
+                410,
+                "Pass expired. Prepare a new pass.",
+            )
         options = [l for l in availability(db) if l["kind"] == data.kind and l["free"]]
         require(options, 409, "No compatible bays available.")
         lot = min(
@@ -290,7 +315,9 @@ def lookup(data: Lookup, user=lane, db=database):
         found = rows(db, stay_query + " WHERE legacy_id=%s", int(q))
     else:
         found = rows(
-            db, stay_query + " WHERE plate=%s ORDER BY entered DESC LIMIT 10", plate(q)
+            db,
+            stay_query + " WHERE plate=ANY(%s) ORDER BY entered DESC LIMIT 10",
+            lookup_numbers(q),
         )
     require(found, 404, "No tickets found.")
     return [price(row) for row in found]
