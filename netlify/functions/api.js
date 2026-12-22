@@ -11,8 +11,19 @@ async function unpack() {
   const dir = await mkdtemp(join(tmpdir(), 'parkify-'))
   const vendor = join(dir, 'vendor')
   await mkdir(vendor)
+  // Only the interpreter and standard library are needed at runtime. Avoid
+  // writing thousands of terminal definitions, headers and pip files to /tmp.
   await Promise.all([
-    extract({ file: '.python-runtime/cpython.tar.gz', cwd: dir }),
+    extract({
+      file: '.python-runtime/cpython.tar.gz',
+      cwd: dir,
+      filter: (path) =>
+        path === 'python/bin/python3.12' ||
+        path.startsWith('python/lib/libpython') ||
+        (path.startsWith('python/lib/python3.12/') &&
+          !path.startsWith('python/lib/python3.12/site-packages/') &&
+          !path.startsWith('python/lib/python3.12/ensurepip/')),
+    }),
     extract({ file: '.python-runtime/vendor.tar.gz', cwd: vendor }),
   ])
   const env = {
@@ -83,6 +94,17 @@ export default async function api(req, context) {
   if (!health && (!origin?.startsWith('https://') || url.origin !== origin))
     return error(403, 'Invalid site origin.')
   if (Number(req.headers.get('content-length')) > 8192) return error(413, 'Request too large.')
+  // Anonymous visitors have no session to look up. Forward every request
+  // with a cookie to FastAPI so it can validate or clear the session.
+  if (req.method === 'GET' && url.pathname === '/api/session' && !req.headers.has('cookie')) {
+    return Response.json(null, {
+      headers: {
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Request-Id': crypto.randomUUID(),
+      },
+    })
+  }
   const body = await req.text()
   if (Buffer.byteLength(body) > 8192) return error(413, 'Request too large.')
   const headers = {}
