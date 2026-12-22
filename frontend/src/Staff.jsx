@@ -1,12 +1,6 @@
 import { useState, useEffect } from 'react'
 import { api, message } from './client.js'
-export const roleNames = {
-  admin: 'Super admin',
-  manager: 'Manager',
-  operator: 'Attendant',
-  records: 'Records',
-  kiosk: 'Kiosk',
-}
+import { roleNames } from './client.js'
 export function ConfirmEmail({ token }) {
   const [result, show] = useState('Confirming your email…')
   useEffect(() => {

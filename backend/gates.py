@@ -1,5 +1,4 @@
 import re
-from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -75,16 +74,36 @@ def check(data: PlateCheck, user=lane, db=database):
     return {"parked": bool(active(db, plate(data.plate)))}
 
 
+# Reuse the public inventory for both totals and the map. A single SELECT
+# sees one PostgreSQL snapshot, including when a gate is admitting a car.
+PUBLIC_BAYS = """
+    SELECT b.code, b.kind, b.lot, b.closed, s.id IS NOT NULL AS busy
+    FROM parkify.bays b
+    LEFT JOIN parkify.stays s ON s.bay=b.code AND s.exited IS NULL
+"""
+LOT_COUNTS = """
+    SELECT c.*, json_build_object(
+        'policy', t.policy, 'first', t.first_paise, 'next', t.next_paise,
+        'lost', t.lost_paise, 'graceMinutes', t.grace_minutes,
+        'dailyCap', t.daily_cap_paise, 'weeklyCap', t.weekly_cap_paise
+    ) AS rate
+    FROM (
+        SELECT lot, kind, count(*) FILTER (WHERE NOT closed)::int AS total,
+               count(*) FILTER (WHERE NOT closed AND NOT busy)::int AS free
+        FROM inventory GROUP BY lot, kind
+    ) c
+    JOIN LATERAL (
+        SELECT * FROM parkify.tariffs
+        WHERE kind=c.kind AND starts_at<=now()
+        ORDER BY starts_at DESC LIMIT 1
+    ) t ON true
+"""
+
+
 def availability(db):
     return rows(
         db,
-        """WITH capacity AS (SELECT lot,kind,count(*) FILTER (WHERE NOT closed)::int total,
- count(*) FILTER (WHERE NOT closed AND s.id IS NULL)::int free
- FROM parkify.bays b LEFT JOIN parkify.stays s ON s.bay=b.code AND s.exited IS NULL
- GROUP BY lot,kind)
- SELECT c.*,json_build_object('policy',t.policy,'first',t.first_paise,'next',t.next_paise,'lost',t.lost_paise,
- 'graceMinutes',t.grace_minutes,'dailyCap',t.daily_cap_paise,'weeklyCap',t.weekly_cap_paise) AS rate
- FROM capacity c JOIN LATERAL (SELECT * FROM parkify.tariffs WHERE kind=c.kind AND starts_at<=now() ORDER BY starts_at DESC LIMIT 1) t ON true ORDER BY c.lot,c.kind""",
+        f"WITH inventory AS ({PUBLIC_BAYS}) {LOT_COUNTS} ORDER BY c.lot, c.kind",
     )
 
 
@@ -109,13 +128,15 @@ def public_map(db=database):
 
 @router.get("/overview")
 def overview(db=database):
-    with db.transaction():
-        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        return {
-            "lots": availability(db),
-            "bays": inventory(db),
-            "updated": datetime.now(UTC),
-        }
+    return one(
+        db,
+        f"""WITH inventory AS ({PUBLIC_BAYS}), totals AS ({LOT_COUNTS})
+        SELECT
+          (SELECT COALESCE(json_agg(t ORDER BY lot,kind), '[]') FROM totals t) AS lots,
+          (SELECT COALESCE(json_agg(b ORDER BY lot,length(code),code), '[]')
+           FROM inventory b) AS bays,
+          statement_timestamp() AS updated""",
+    )
 
 
 @router.get("/bays")

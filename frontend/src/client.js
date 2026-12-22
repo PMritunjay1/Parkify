@@ -1,3 +1,10 @@
+export const roleNames = {
+  admin: 'Super admin',
+  manager: 'Manager',
+  operator: 'Attendant',
+  records: 'Records',
+  kiosk: 'Kiosk',
+}
 export const cash = (value) => '₹' + (value / 100).toLocaleString('en-IN')
 export const time = (value) =>
   new Date(value).toLocaleString('en-IN', {

@@ -1,20 +1,37 @@
-import { useRef, useState, useCallback, useEffect, Component } from 'react'
+import { useRef, useState, useCallback, useEffect, Component, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LockKeyhole, LogOut } from 'lucide-react'
 import '@fontsource-variable/manrope/index.css'
 import './styles.css'
 import './floor.css'
 import { Availability } from './Availability.jsx'
-import { Express, Records, Reports } from './Operations.jsx'
-import { lazy, Suspense } from 'react'
-import { Staff, Team, roleNames, ConfirmEmail, Registration } from './Staff.jsx'
-import { HelpInbox } from './Help.jsx'
 import { ParkingMap } from './Map.jsx'
-const Gate = lazy(() => import('./Gate.jsx').then((m) => ({ default: m.Gate })))
-import { Admin } from './Admin.jsx'
-import { api, message } from './client.js'
+import { api, message, roleNames } from './client.js'
 import { routes, resolvePage, isPublic } from '../shared/routes.js'
 const page = resolvePage(location.pathname)
+// Fetch the requested screen while the session check runs. Only render it after authorization.
+function routeComponent(load, name, pages) {
+  const pending = pages.includes(page) ? load() : null
+  pending?.catch(() => {}) // Suspense passes the original rejection to the error boundary.
+  return lazy(async () => ({ default: (await (pending ?? load()))[name] }))
+}
+const operations = () => import('./Operations.jsx')
+const staff = () => import('./Staff.jsx')
+const Express = routeComponent(operations, 'Express', ['express'])
+const Records = routeComponent(operations, 'Records', ['records'])
+const Reports = routeComponent(operations, 'Reports', ['reports'])
+const Staff = routeComponent(staff, 'Staff', ['login'])
+const Team = routeComponent(staff, 'Team', ['admin', 'reports'])
+const ConfirmEmail = routeComponent(staff, 'ConfirmEmail', [])
+const Registration = routeComponent(staff, 'Registration', [])
+const Gate = routeComponent(() => import('./Gate.jsx'), 'Gate', ['gate', 'exit'])
+const HelpInbox = routeComponent(() => import('./Help.jsx'), 'HelpInbox', [
+  'admin',
+  'reports',
+  'gate',
+  'exit',
+])
+const Admin = routeComponent(() => import('./Admin.jsx'), 'Admin', ['admin'])
 const path = (target) => routes[target]
 const go = (target) => location.assign(path(target))
 const requestedPath = new URLSearchParams(location.search).get('next')
@@ -362,13 +379,15 @@ class Boundary extends Component {
 const confirmation = new URLSearchParams(location.hash.slice(1)).get('confirmation_token')
 createRoot(document.getElementById('root')).render(
   <Boundary>
-    {confirmation ? (
-      <ConfirmEmail token={confirmation} />
-    ) : location.pathname === '/login' &&
-      new URLSearchParams(location.search).get('registration') === '1' ? (
-      <Registration done={(u) => location.replace(path(home[u.role]))} />
-    ) : (
-      <App />
-    )}
+    <Suspense fallback={<PageLoader />}>
+      {confirmation ? (
+        <ConfirmEmail token={confirmation} />
+      ) : location.pathname === '/login' &&
+        new URLSearchParams(location.search).get('registration') === '1' ? (
+        <Registration done={(u) => location.replace(path(home[u.role]))} />
+      ) : (
+        <App />
+      )}
+    </Suspense>
   </Boundary>,
 )

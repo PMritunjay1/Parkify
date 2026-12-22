@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import { api, time, message } from './client.js'
-import { Activity } from './Operations.jsx'
 import { labels } from './Availability.jsx'
+const Activity = lazy(() => import('./Operations.jsx').then((m) => ({ default: m.Activity })))
 export function ParkingMap({ staff = false, source, kind, timestamp }) {
   const [fetched, set] = useState([]),
     [error, fail] = useState('')
