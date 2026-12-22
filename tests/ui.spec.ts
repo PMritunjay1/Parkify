@@ -18,6 +18,57 @@ async function signIn(page: Page, username: string) {
     }),
   ).toBeVisible()
 }
+test('staff pages keep internal identifiers and session checks out of view', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  let resume!: () => void
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  await page.route('**/api/session', async (route) => {
+    await pending
+    await route.fulfill({ json: { username: 'pf-12345678', role: 'admin' } })
+  })
+  await page.route('**/api/team', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'a', email: 'staff@example.org', username: 'pf-abcdef12', enabled: true },
+        { id: 'b', email: null, username: 'manager', enabled: false },
+      ],
+    }),
+  )
+  await page.route('**/api/assistance', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/activity', (route) =>
+    route.fulfill({
+      json: [{ action: 'demo-card-exit', created_at: new Date().toISOString(), bay: 'A12' }],
+    }),
+  )
+  for (const endpoint of ['bays', 'report', 'messages'])
+    await page.route('**/api/' + endpoint, (route) => route.fulfill({ json: [] }))
+  await page.goto('/admin')
+  await expect(page.getByRole('status', { name: 'Loading page' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(
+    /checking your session|Staff login|Managers/i,
+  )
+  resume()
+  await expect(page.locator('.memberState')).toHaveText(['Active', 'Suspended'])
+  await expect(page.locator('body')).not.toContainText('pf-')
+  await expect(page.locator('.member').first()).toContainText('staff@example.org')
+  await expect(page.locator('footer')).toContainText('Super admin')
+  await page.locator('.staff').screenshot({ path: 'test-results/team.png' })
+  await page.getByText(/Latest gate events/).click()
+  await expect(page.getByText(/A12 · Demo card payment/)).toBeVisible()
+})
+test('unavailable session keeps the dashboard private and offers recovery', async ({ page }) => {
+  await page.route('**/api/session', (route) =>
+    route.fulfill({ status: 503, json: { error: 'Service unavailable', requestId: 'test-ref' } }),
+  )
+  await page.goto('/admin')
+  await expect(page.getByRole('alert')).toContainText('Could not connect')
+  await expect(page.locator('body')).not.toContainText(/test-ref|Managers|Administration/)
+  await page.unroute('**/api/session')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin$/)
+})
 test('availability and simulated outage', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible()
@@ -56,6 +107,8 @@ test('operator entry, QR lookup, settlement and logout', async ({ page }) => {
   await page.getByLabel('Vehicle registration').fill('DL01AB2345')
   await page.getByText(/Assign bay/).click()
   await expect(page.locator('.ticket svg').first()).toBeVisible()
+  await expect(page.locator('code')).toBeHidden()
+  await page.getByText('Ticket ID for manual lookup').click()
   const id = await page.locator('code').innerText()
   await page.clock.fastForward(30001)
   await expect(page.getByLabel('Vehicle registration')).toHaveValue('')
@@ -93,14 +146,17 @@ test('express pass, dedicated pages and manager reporting', async ({ page }) => 
   await page.goto('/express.html')
   await page.getByLabel('Vehicle registration').fill('KA01AB8888')
   await page.getByText('Generate QR pass').click()
+  await expect(page.locator('code')).toBeHidden()
+  await page.getByText('Pass ID for manual entry').click()
   const pass = await page.locator('code').innerText()
   await page.getByRole('button', { name: 'Continue at entry gate' }).click()
   await expect(page).toHaveURL(/\/login\?next=%2Fentry$/)
   await page.getByLabel('Username').fill('operator')
   await page.getByLabel('Password', { exact: true }).fill(process.env.PARKIFY_TEST_PASSWORD!)
   await page.getByText('Sign in', { exact: true }).click()
-  await expect(page.getByLabel('Vehicle registration')).toHaveValue(pass)
-  await page.getByLabel('Vehicle registration').press('Enter')
+  await expect(page.getByText('Express pass ready')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(pass)
+  await page.getByText(/Assign bay/).click()
   await expect(page.getByText('KA01AB8888')).toBeVisible()
   await page.getByRole('button', { name: 'New entry' }).click()
   await expect(page.getByLabel('Vehicle registration')).toBeFocused()

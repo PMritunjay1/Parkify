@@ -34,7 +34,10 @@ function Ticket({ stay, entry }: { stay: Stay; entry: boolean }) {
       <QRCodeSVG value={stay.id} size={176} marginSize={4} level="M" title="Scan at exit" />
       <strong>{stay.lot}</strong>
       <h2>Bay {stay.bay}</h2>
-      <code>{stay.id}</code>
+      <details>
+        <summary>Ticket ID for manual lookup</summary>
+        <code>{stay.id}</code>
+      </details>
       {entry ? (
         <>
           <Rules rate={stay.rate} />
@@ -90,6 +93,7 @@ export function Gate({
   const entry = mode === 'entry'
   const [kind, choose] = useState<Kind>('Compact')
   const scanner = useRef<HTMLInputElement>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
   const [input, setInput] = useState(() =>
     entry
       ? (() => {
@@ -102,6 +106,10 @@ export function Gate({
       : new URLSearchParams(location.search).get('ticket') || '',
   )
   const [rows, setRows] = useState<Stay[]>([])
+  const referenceReady = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(input.trim())
+  useEffect(() => {
+    if (!rows.length) (referenceReady ? submitButton : scanner).current?.focus()
+  }, [referenceReady, rows])
   const [key, rekey] = useState(() => crypto.randomUUID())
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
@@ -213,36 +221,45 @@ export function Gate({
               void submit(input)
             }}
           >
-            <label>
-              {entry
-                ? 'Vehicle registration or express pass'
-                : kiosk
-                  ? 'Ticket ID'
-                  : 'Registration or ticket ID'}
-              <input
-                required
-                ref={scanner}
-                maxLength={40}
-                placeholder={
-                  entry
-                    ? 'Type DL01AB1234 or scan a pass'
-                    : kiosk
-                      ? 'Scan ticket'
-                      : 'Scan ticket or enter plate'
-                }
-                autoCapitalize="characters"
-                autoComplete="off"
-                spellCheck={false}
-                value={input}
-                disabled={busy}
-                onChange={(e) => {
-                  setInput(e.target.value)
-                  fail('')
-                  rekey(crypto.randomUUID())
-                }}
-              />
-            </label>
-            {entry && input.length !== 36 && (
+            {referenceReady ? (
+              <div className="between">
+                <strong>{entry ? 'Express pass ready' : 'Ticket ready'}</strong>
+                <button className="quiet" type="button" disabled={busy} onClick={next}>
+                  Clear
+                </button>
+              </div>
+            ) : (
+              <label>
+                {entry
+                  ? 'Vehicle registration or express pass'
+                  : kiosk
+                    ? 'Ticket ID'
+                    : 'Registration or ticket ID'}
+                <input
+                  required
+                  ref={scanner}
+                  maxLength={40}
+                  placeholder={
+                    entry
+                      ? 'Type DL01AB1234 or scan a pass'
+                      : kiosk
+                        ? 'Scan ticket'
+                        : 'Scan ticket or enter plate'
+                  }
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={input}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setInput(e.target.value)
+                    fail('')
+                    rekey(crypto.randomUUID())
+                  }}
+                />
+              </label>
+            )}
+            {entry && !referenceReady && (
               <>
                 {review && (
                   <strong>Check the plate and select the vehicle type before issuing.</strong>
@@ -278,7 +295,7 @@ export function Gate({
               </>
             )}
             {error && <p role="alert">{error}</p>}
-            <button disabled={busy || (entry && !rate && input.length !== 36)}>
+            <button ref={submitButton} disabled={busy || (entry && !rate && !referenceReady)}>
               {busy ? 'Checking…' : entry ? 'Assign bay & generate ticket' : 'Find tickets'}
             </button>
           </form>

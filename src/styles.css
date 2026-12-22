@@ -348,7 +348,9 @@ form .picker {
   border: 2px dashed #bbc7be;
 }
 code {
-  font-size: 12px;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+  user-select: all;
   display: block;
   margin: 14px 0;
 }

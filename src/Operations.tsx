@@ -32,7 +32,10 @@ export function Express() {
             {labels[kind]} · Valid until {time(pass.expires)}
           </p>
           <QRCodeSVG size={180} value={pass.id} title="Gate pass" />
-          <code>{pass.id}</code>
+          <details>
+            <summary>Pass ID for manual entry</summary>
+            <code>{pass.id}</code>
+          </details>
           <p>
             Show this code at the entry scanner. Collect your bay number and exit ticket at the
             gate.
@@ -238,10 +241,11 @@ export function Records({ admin }: { admin: boolean }) {
           <p>
             {time(row.entered)} {row.exited && ' → ' + time(row.exited)}
           </p>
-          <code>
-            {row.id}
-            {row.legacy_id && ' · Old ticket ' + row.legacy_id}
-          </code>
+          <details>
+            <summary>Ticket reference</summary>
+            <code>{row.id}</code>
+            {row.legacy_id && <p>Old ticket {row.legacy_id}</p>}
+          </details>
           {admin && !row.exited && (
             <a href={'/exit?ticket=' + encodeURIComponent(row.id)}>Inspect / assisted checkout</a>
           )}
@@ -402,6 +406,15 @@ export function Reports() {
     </section>
   )
 }
+const eventLabels: Record<string, string> = {
+  enter: 'Vehicle entered',
+  express: 'Express entry',
+  'demo-exit': 'Demo UPI payment and exit',
+  'demo-card-exit': 'Demo card payment and exit',
+  exit: 'Vehicle exited',
+  'lost-ticket': 'Exit with lost ticket',
+  'release-request': 'Barrier reopening requested',
+}
 export function Activity({ bays }: { bays: Bay[] }) {
   const [events, set] = useState<{ action: string; created_at: string; bay: string }[]>([])
   const [error, fail] = useState('')
@@ -439,7 +452,7 @@ export function Activity({ bays }: { bays: Bay[] }) {
         {!events.length && !error && <p>No recent gate activity.</p>}
         {events.map((e, i) => (
           <p key={i}>
-            {time(e.created_at)} · {e.bay} · {e.action}
+            {time(e.created_at)} · {e.bay} · {eventLabels[e.action] ?? 'Gate update'}
           </p>
         ))}
       </details>
