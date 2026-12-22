@@ -1,0 +1,220 @@
+.ticketActions {
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.lane .stub {
+  --inset: clamp(12px, 4vw, 22px);
+  padding: 0 0 var(--inset);
+  border: 1px solid #c8dcd4;
+  overflow: hidden;
+  color: var(--pine);
+  text-align: center;
+  margin: 18px auto 0;
+  box-shadow: 0 12px 30px #063f3910;
+}
+.ticketBrand,
+.ticketVehicle,
+.ticketBay,
+.ticketDates {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 14px var(--inset);
+}
+.ticketBrand {
+  color: white;
+  background: linear-gradient(115deg, var(--pine), #066455);
+}
+.ticketBrand strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1.4rem;
+  letter-spacing: -0.04em;
+}
+.ticketBrand small {
+  color: var(--lime);
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  font-size: 0.875rem;
+}
+.ticketVehicle h2 {
+  margin: 0;
+  font-size: clamp(1.3rem, 5vw, 1.65rem);
+  letter-spacing: 0.025em;
+}
+.ticketVehicle span {
+  color: var(--green);
+  font-weight: 700;
+}
+.ticketBay {
+  margin: 0 var(--inset);
+  background: var(--lime);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-weight: 700;
+}
+.ticketBay strong {
+  font-size: 1.5rem;
+  font-weight: 850;
+}
+.ticketDates {
+  align-items: flex-start;
+  color: var(--muted);
+  font-size: var(--support);
+  text-align: left;
+  font-weight: 600;
+}
+.ticketDates div {
+  flex: 1 1 185px;
+}
+.ticketDates time {
+  display: block;
+  color: var(--pine);
+  font-weight: 750;
+}
+.ticketScan {
+  position: relative;
+  border-top: 2px dashed #bdd3cb;
+  padding-top: 4px;
+  display: grid;
+  justify-items: center;
+  gap: 0;
+}
+.ticketScan:before,
+.ticketScan:after {
+  content: '';
+  position: absolute;
+  width: 11px;
+  height: 22px;
+  border-radius: 0 12px 12px 0;
+  background: #f6f8f5;
+  border: 1px solid #c8dcd4;
+  top: -13px;
+  left: 0;
+  border-left: 0;
+}
+.ticketScan:after {
+  left: auto;
+  right: 0;
+  transform: rotate(180deg);
+}
+.ticketScan strong {
+  margin-top: -6px;
+}
+.stub details {
+  margin: 8px var(--inset) 0;
+  padding: 0;
+  border: none;
+  color: var(--green);
+}
+.stub code {
+  margin: 6px 0;
+  word-break: break-all;
+}
+.lane .stub .rules,
+.stub .charges {
+  background: #f2f7f3;
+  padding: 12px;
+  margin: 14px var(--inset) 8px;
+  text-align: left;
+  font-size: var(--control);
+  border-radius: 12px;
+}
+.stub > small,
+.lane .stub .ticketTotal {
+  margin: 8px var(--inset);
+}
+.stub .printTicket {
+  width: calc(100% - 2 * var(--inset));
+  margin-top: 10px;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .lane .stub {
+    animation: issueTicket 0.32s ease-out;
+  }
+  @keyframes issueTicket {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+@media print {
+  .lane .stub {
+    --inset: 0px;
+    max-width: 76mm;
+    margin: 0;
+    padding: 2mm;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: white;
+    font-size: 10pt;
+    line-height: 1.3;
+    animation: none;
+  }
+  .lane .stub * {
+    color: black;
+    background: none;
+  }
+  .ticketBrand,
+  .ticketVehicle,
+  .ticketBay,
+  .ticketDates {
+    padding: 1mm 0;
+    gap: 1mm;
+    font-size: 10pt;
+  }
+  .ticketBrand img,
+  .ticketScan:before,
+  .ticketScan:after,
+  .stub details {
+    display: none;
+  }
+  .ticketBrand small,
+  .stub > small,
+  .lane .stub .rules,
+  .lane .stub p,
+  .stub .charges {
+    background: none;
+    color: black;
+    font-size: 9pt;
+    line-height: 1.35;
+    padding: 0;
+    margin: 1mm 0;
+  }
+  .ticketDates div {
+    flex-basis: 100%;
+  }
+  .ticketDates time {
+    display: inline;
+    margin-left: 2mm;
+  }
+  .ticketScan {
+    border-color: black;
+  }
+  .ticketScan svg {
+    width: 38mm;
+    height: 38mm;
+  }
+  .ticketScan strong {
+    margin: 0;
+  }
+  .stub .printedId {
+    display: block;
+    font: 8pt monospace;
+    overflow-wrap: anywhere;
+  }
+}
+@media screen {
+  .printedId {
+    display: none;
+  }
+}

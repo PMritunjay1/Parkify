@@ -1,6 +1,7 @@
 import { Rules, BreakdownView } from './Pricing.jsx'
 import { useEffect, useState, useRef } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
+import './ticket.css'
 import { Printer } from 'lucide-react'
 import { VehiclePicker, labels } from './Availability.jsx'
 import { cash, api, message, time } from './client.js'
@@ -13,29 +14,71 @@ function Ticket({ stay, entry }) {
   const weekly = stay.rate.policy === 'weekly'
   return (
     <article className="ticket stub">
-      <h2>Parkify</h2>
-      <small>
-        {!stay.exited
-          ? 'PARKING TICKET'
-          : stay.demo
-            ? 'DEMO RECEIPT'
-            : stay.upi
-              ? 'UPI RECEIPT'
-              : stay.received
-                ? 'CASH RECEIPT'
-                : 'FREE EXIT'}
-      </small>
-      <h2>{stay.plate}</h2>
-      <div>{labels[stay.kind]}</div>
-      <p>Generated at · {time(stay.entered)}</p>
-      {weekly && <p>Valid till · {time(valid)}</p>}
-      <QRCodeSVG value={stay.id} size={176} marginSize={4} level="M" title="Scan at exit" />
-      <strong>{stay.lot}</strong>
-      <h2>Bay {stay.bay}</h2>
+      <div className="ticketBrand">
+        <strong>
+          <img src="/mark.svg" alt="" width="32" height="32" />
+          Parkify
+        </strong>
+        <small>
+          {!stay.exited
+            ? 'PARKING TICKET'
+            : stay.demo
+              ? 'DEMO RECEIPT'
+              : stay.upi
+                ? 'UPI RECEIPT'
+                : stay.received
+                  ? 'CASH RECEIPT'
+                  : 'FREE EXIT'}
+        </small>
+      </div>
+      <div className="ticketVehicle">
+        <h2>{stay.plate}</h2>
+        <span>{labels[stay.kind]}</span>
+      </div>
+      <div className="ticketBay">
+        <strong>Bay {stay.bay}</strong>
+        <span>{stay.lot}</span>
+      </div>
+      <div className="ticketDates">
+        <div>
+          Generated at<time dateTime={stay.entered}>{time(stay.entered)}</time>
+        </div>
+        {weekly && (
+          <div>
+            Valid till<time dateTime={valid}>{time(valid)}</time>
+          </div>
+        )}
+      </div>
+      <div className="ticketScan">
+        <QRCodeSVG
+          value={stay.id}
+          size={184}
+          marginSize={4}
+          level="M"
+          title={stay.exited ? 'Receipt reference' : 'Scan at exit'}
+        />
+        <strong>{stay.exited ? 'Receipt reference' : 'Scan at the exit gate'}</strong>
+      </div>
+      <button
+        className="printTicket"
+        onClick={(event) => {
+          const ticket = event.currentTarget.closest('article')
+          ticket.classList.add('printing')
+          try {
+            window.print()
+          } finally {
+            ticket.classList.remove('printing')
+          }
+        }}
+      >
+        <Printer size={17} />
+        Print {stay.exited ? 'receipt' : 'ticket'}
+      </button>
       <details>
         <summary>Ticket ID for manual lookup</summary>
         <code>{stay.id}</code>
       </details>
+      <span className="printedId">{stay.id}</span>
       {entry ? (
         <>
           <Rules rate={stay.rate} />
@@ -58,21 +101,6 @@ function Ticket({ stay, entry }) {
           </p>
         </>
       )}
-      <button
-        className="quiet"
-        onClick={(event) => {
-          const ticket = event.currentTarget.closest('article')
-          ticket.classList.add('printing')
-          try {
-            window.print()
-          } finally {
-            ticket.classList.remove('printing')
-          }
-        }}
-      >
-        <Printer size={17} />
-        Print {stay.exited ? 'receipt' : 'ticket'}
-      </button>
     </article>
   )
 }
@@ -142,6 +170,10 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
         setRateError(message(e))
       })
   }
+  const actions = useRef(null)
+  useEffect(() => {
+    if (entry && rows.length) actions.current?.scrollIntoView({ block: 'nearest' })
+  }, [entry, rows])
   const [seconds, count] = useState(30)
   const rate = rates.find((r) => r.kind === kind)?.rate
   function next() {
@@ -366,7 +398,7 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
             </div>
           )}
           {entry && (
-            <div className="between">
+            <div ref={actions} className="between ticketActions">
               <button onClick={next}>New entry</button>
               <small>Auto reset in {seconds}s</small>
             </div>

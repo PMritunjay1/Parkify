@@ -167,15 +167,23 @@
   main {
     animation: arrive 0.22s ease-out;
   }
+  .fast,
   button,
   .cards article {
     transition:
       background-color 0.16s,
       transform 0.16s;
   }
+  .fast:hover,
+  .printTicket:hover {
+    transform: translateY(-2px);
+  }
+  .fast:active,
   button:active {
     transform: scale(0.98);
   }
+  .cards article,
+  .capturedPlate,
   .ticket,
   .bayInfo {
     animation: arrive 0.2s ease-out;

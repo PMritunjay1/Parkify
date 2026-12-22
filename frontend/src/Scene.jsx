@@ -158,10 +158,12 @@ export function Scene() {
       ))}
       <g transform="translate(376 170)">
         <ellipse rx="16" ry="7" fill="#c9f86b" opacity=".55" />
-        <path d="M0 0Q-37 -39 -37 -61a37 37 0 1 1 74 0Q37 -39 0 0" fill="#d2fb68" />
-        <text y="-46" textAnchor="middle" fontSize="42" fontWeight="900" fill="#08463d">
-          P
-        </text>
+        <g className="mapMarker">
+          <path d="M0 0Q-37 -39 -37 -61a37 37 0 1 1 74 0Q37 -39 0 0" fill="#d2fb68" />
+          <text y="-46" textAnchor="middle" fontSize="42" fontWeight="900" fill="#08463d">
+            P
+          </text>
+        </g>
       </g>
     </svg>
   )

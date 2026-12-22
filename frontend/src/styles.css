@@ -736,30 +736,6 @@ summary {
 .stub p {
   margin: 0;
 }
-.lane .stub {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  text-align: center;
-  overflow-wrap: anywhere;
-  padding: 20px 12px;
-}
-.stub code {
-  margin: 6px 0;
-  word-break: break-all;
-}
-.stub .charges,
-.stub .ticketTotal {
-  width: 100%;
-}
-.stub button {
-  order: -1;
-  background: var(--pine);
-  color: white;
-}
-.stub h2 {
-  margin: 0;
-}
 .settlement svg,
 .settlement img {
   margin: auto;
@@ -791,21 +767,6 @@ summary {
   }
 }
 @media print {
-  .lane .stub {
-    max-width: 76mm;
-    padding: 2mm;
-    color: black;
-    border: 0;
-    font-size: 11px;
-    gap: 4px;
-  }
-  .stub svg {
-    width: 38mm;
-    height: 38mm;
-  }
-  .stub code {
-    font-size: 9px;
-  }
   .stub button,
   .lane .settlement,
   .opening {
@@ -875,5 +836,30 @@ nav {
   }
   .bar {
     print-color-adjust: exact;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .hero:hover .mapMarker {
+    animation: bounceMarker 0.65s ease-in-out;
+  }
+  @keyframes bounceMarker {
+    35% {
+      transform: translateY(-10px);
+    }
+    70% {
+      transform: translateY(-2px);
+    }
+    85% {
+      transform: translateY(-4px);
+    }
+  }
+  .cards article:nth-child(2) {
+    animation-delay: 45ms;
+    animation-fill-mode: backwards;
+  }
+  .cards article:nth-child(3) {
+    animation-delay: 90ms;
+    animation-fill-mode: backwards;
   }
 }

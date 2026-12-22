@@ -91,7 +91,7 @@ export function Availability({ lots, kind, choose, refresh, updated, error }) {
             {visible.map((l) => {
               const best = l === pick
               return (
-                <article key={l.lot} className={best ? 'best' : ''}>
+                <article key={kind + l.lot} className={best ? 'best' : ''}>
                   <div className="between">
                     <span className="letter">{l.lot.split(' ').at(-1)}</span>
                     {best && (
