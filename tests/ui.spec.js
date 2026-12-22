@@ -1,4 +1,30 @@
 import { test, expect } from '@playwright/test'
+async function checkReadableLayout(page, sizes) {
+  await page.evaluate(() => document.fonts.ready)
+  const original = page.viewportSize()
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 850 })
+    const issues = await page.evaluate(
+      (sizes) => {
+        const issues = []
+        if (document.documentElement.scrollWidth > innerWidth) issues.push('Page overflow')
+        for (const [selector, minimum] of Object.entries(sizes)) {
+          const elements = document.querySelectorAll(selector)
+          if (!elements.length) issues.push('Missing ' + selector)
+          for (const element of elements) {
+            if (parseFloat(getComputedStyle(element).fontSize) < minimum)
+              issues.push('Small ' + selector)
+            if (element.scrollWidth > element.clientWidth + 1) issues.push('Clipped ' + selector)
+          }
+        }
+        return issues
+      },
+      { 'header .nav': 16, 'header .outline': 16, ...sizes },
+    )
+    expect(issues, 'Layout at ' + width + 'px').toEqual([])
+  }
+  await page.setViewportSize(original)
+}
 async function signIn(page, username) {
   await page.goto('/')
   await page.getByText('Staff login').click()
@@ -73,6 +99,7 @@ test('availability and simulated outage', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Estimated parking fee')).toHaveText('₹37')
+  await checkReadableLayout(page, { '.toolbar .picker button': 16, '.rates .rules': 17 })
   await page.getByLabel('Estimated stay hours').selectOption('3')
   await expect(page.getByLabel('Estimated parking fee')).toHaveText('₹49')
   await expect(page.locator('.spaces button')).toHaveCount(30)
@@ -103,6 +130,13 @@ test('availability and simulated outage', async ({ page }) => {
 test('operator entry, QR lookup, settlement and logout', async ({ page }) => {
   await signIn(page, 'operator')
   await expect(page.getByText('Admin', { exact: true })).toHaveCount(0)
+  await expect(page.locator('.laneRate .rules')).toBeVisible()
+  await checkReadableLayout(page, {
+    '.laneRate > b': 18,
+    '.laneRate .rules': 17,
+    '.lane form > button:last-child': 18,
+    '.lane .picker button': 16,
+  })
   await page.clock.install()
   await page.getByLabel('Vehicle registration').fill('DL01AB2345')
   await page.getByText('Generate ticket').click()

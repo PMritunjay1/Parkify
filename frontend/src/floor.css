@@ -88,7 +88,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: 0.875rem;
   letter-spacing: 0.4px;
   padding: 10px 3px;
   color: #eff8dd;
@@ -103,7 +103,7 @@
 .spaces button,
 .legend span {
   padding: 7px 1px;
-  font-size: 13px;
+  font-size: var(--support);
   border-radius: 6px;
   min-width: 0;
   min-height: 36px;
@@ -156,11 +156,7 @@
   .garage {
     padding: 6px;
   }
-  .drive {
-    font-size: 10px;
-  }
   .floor .levels button {
-    font-size: 12px;
     padding: 8px;
   }
   .staff .member button {
@@ -205,7 +201,7 @@
 }
 /* Consistent type scale and spacing for desktop and touch terminals. */
 body {
-  font-size: 16px;
+  font-size: var(--reading);
   line-height: 1.55;
 }
 a {
@@ -226,9 +222,9 @@ header nav {
 }
 header .nav,
 header .outline {
-  font-size: 15px;
+  font-size: var(--reading);
   line-height: 1.4;
-  padding: 11px 13px;
+  padding: 11px 9px;
   white-space: nowrap;
 }
 header .logo {
@@ -243,14 +239,13 @@ header .logo {
 }
 .panel p,
 .rates p,
-.note,
-.panel label {
-  font-size: 15px;
+.note {
+  font-size: var(--reading);
   line-height: 1.6;
 }
 small,
 .sub {
-  font-size: 14px;
+  font-size: var(--support);
   line-height: 1.5;
 }
 .panel small {
@@ -316,7 +311,7 @@ small,
   min-height: 48px;
   margin: 0;
   padding: 12px 16px;
-  font-size: 15px;
+  font-size: var(--reading);
   font-weight: 800;
 }
 .hero .secondary {
@@ -327,7 +322,7 @@ small,
   color: #e0f6e6;
   text-decoration: underline;
   text-underline-offset: 4px;
-  font-size: 15px;
+  font-size: var(--control);
   padding: 8px 2px;
 }
 .mapLink {
@@ -348,7 +343,7 @@ small,
   justify-content: center;
 }
 .cards .count {
-  font-size: 15px;
+  font-size: var(--control);
   line-height: 1.5;
 }
 .cards .count b {
@@ -356,7 +351,7 @@ small,
 }
 .mapScope {
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--control);
   margin: 10px 0;
 }
 
@@ -400,17 +395,20 @@ small,
   border-radius: 10px;
 }
 @media (max-width: 760px) {
+  header .wrap {
+    gap: 8px;
+  }
   header nav {
     justify-content: flex-start;
     gap: 4px;
   }
   header .nav {
     padding: 9px 8px;
-    font-size: 14px;
+    font-size: var(--control);
   }
   header .outline {
     padding: 10px 12px;
-    font-size: 14px;
+    font-size: var(--control);
   }
   .hero .gateActions {
     display: grid;
@@ -427,8 +425,10 @@ small,
     width: 100%;
   }
   .toolbar .picker button {
-    font-size: 14px;
+    font-size: var(--control);
     flex-direction: row;
+    flex-wrap: wrap;
+    padding-inline: 4px;
     min-height: 44px;
   }
   .panel {
@@ -439,7 +439,7 @@ small,
   }
 
   .floor .levels button {
-    font-size: 14px;
+    font-size: var(--control);
     min-height: 44px;
   }
 }

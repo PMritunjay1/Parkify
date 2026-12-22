@@ -5,6 +5,10 @@
   font-family: 'Manrope Variable', system-ui, sans-serif;
   color: #142f2d;
   background: #f6f8f5;
+  --support: 0.9375rem;
+  --control: 1rem;
+  --reading: 1.0625rem;
+  --action: 1.125rem;
   --pine: #063f39;
   --green: #046b56;
   --muted: #526966;
@@ -36,7 +40,7 @@ button {
   background: var(--pine);
   color: white;
   font-weight: 750;
-  font-size: 15px;
+  font-size: var(--reading);
   padding: 13px 21px;
 }
 button:hover {
@@ -90,7 +94,7 @@ header .wrap {
 .quiet {
   padding: 8px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--control);
 }
 .nav[aria-current],
 .nav:hover,
@@ -102,7 +106,7 @@ header .wrap {
 .outline {
   border-color: #c6d4d0;
   padding: 11px 17px;
-  font-size: 14px;
+  font-size: var(--control);
 }
 .outline:hover {
   background: #eaf3ed;
@@ -134,7 +138,7 @@ main.wrap {
 .badge {
   width: fit-content;
   gap: 6px;
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 800;
 }
 .tag {
@@ -183,7 +187,7 @@ em,
   background: none;
   color: var(--muted);
   padding: 11px 18px;
-  font-size: 14px;
+  font-size: var(--control);
   border-radius: 10px;
 }
 .picker button[aria-pressed='true'] {
@@ -200,7 +204,7 @@ footer,
 .note,
 .rates p,
 .panel p {
-  font-size: 14px;
+  font-size: var(--control);
   color: var(--muted);
   font-weight: 550;
 }
@@ -317,7 +321,7 @@ form,
 label,
 th,
 td {
-  font-size: 14px;
+  font-size: var(--control);
   font-weight: 700;
 }
 input:not([type='checkbox']),
@@ -327,7 +331,7 @@ select {
   background: white;
   border: 1px solid #becfc9;
   border-radius: 10px;
-  font-size: 16px;
+  font-size: var(--control);
   width: 100%;
   margin-top: 8px;
   padding: 13px;
@@ -383,7 +387,7 @@ td {
   color: var(--pine);
 }
 .bays small {
-  font-size: 11px;
+  font-size: var(--support);
 }
 .bays button:disabled {
   background: #e1e7e9;
@@ -414,7 +418,6 @@ td {
   }
   .badge {
     padding: 6px;
-    font-size: 11px;
   }
   header .wrap {
     flex-wrap: wrap;
@@ -429,7 +432,6 @@ td {
     gap: 6px;
   }
   .nav {
-    font-size: 13px;
     padding: 7px 5px;
   }
 }
@@ -451,7 +453,6 @@ td {
     display: none;
   }
   .hero p {
-    font-size: 15px;
     max-width: none;
   }
   .scene {
@@ -470,14 +471,12 @@ td {
   }
   .toolbar .quiet {
     align-self: flex-end;
-    font-size: 12px;
   }
   .picker {
     width: 100%;
   }
   .picker button {
     flex: 1;
-    font-size: 12px;
     padding: 10px 4px;
     gap: 4px;
   }
@@ -513,11 +512,6 @@ td {
   }
   h2 {
     font-size: 21px;
-  }
-  th,
-  td,
-  footer {
-    font-size: 12px;
   }
   .panel .picker button {
     flex-direction: column;
@@ -578,7 +572,7 @@ td {
   min-width: 240px;
 }
 .calculator select {
-  font-size: 15px;
+  font-size: var(--control);
   min-width: 115px;
   padding: 10px;
 }
@@ -592,7 +586,7 @@ details {
   padding-top: 15px;
 }
 summary {
-  font-size: 15px;
+  font-size: var(--control);
   font-weight: 750;
   cursor: pointer;
 }
@@ -643,7 +637,7 @@ summary {
   padding: 12px 0;
   margin: 12px 0;
   border-block: 1px dashed #acbeb5;
-  font-size: 14px;
+  font-size: var(--control);
 }
 .rates .charges {
   max-width: 510px;
@@ -732,6 +726,10 @@ summary {
 }
 .lane .picker button {
   padding: 10px 3px;
+}
+.laneRate > b,
+.lane form > button:last-child {
+  font-size: var(--action);
 }
 .lane .rules,
 .stub p {
@@ -850,7 +848,7 @@ nav {
   text-decoration: none;
   font-weight: 700;
 }
-@media (max-width: 1070px) {
+@media (max-width: 1190px) {
   header .wrap {
     flex-wrap: wrap;
     padding: 12px 0;
