@@ -168,7 +168,7 @@ def change(data: Bay, user=admin, db=database):
     return {"ok": True}
 
 
-stay_query = """SELECT s.id,plate,bay,lot,t.kind,entered,exited,received,penalty,demo,
+stay_query = """SELECT s.id,s.ticket_number AS "ticketNumber",plate,bay,lot,t.kind,entered,exited,received,penalty,demo,
  EXISTS(SELECT FROM parkify.upi WHERE stay=s.id AND payment IS NOT NULL) AS upi,
  json_build_object('policy',t.policy,'first',t.first_paise,'next',t.next_paise,'lost',t.lost_paise,
  'graceMinutes',t.grace_minutes,'dailyCap',t.daily_cap_paise,'weeklyCap',t.weekly_cap_paise) AS rate,
@@ -332,7 +332,9 @@ def lookup(data: Lookup, user=lane, db=database):
     except ValueError:
         pass
     require(user["role"] != "kiosk", 400, "Scan the ticket QR.")
-    if re.fullmatch("[0-9]{1,10}", q) and int(q) <= 2147483647:
+    if re.fullmatch("[1-9][0-9]{7}", q):
+        found = rows(db, stay_query + " WHERE s.ticket_number=%s", int(q))
+    elif re.fullmatch("[0-9]{1,10}", q) and int(q) <= 2147483647:
         found = rows(db, stay_query + " WHERE legacy_id=%s", int(q))
     else:
         found = rows(

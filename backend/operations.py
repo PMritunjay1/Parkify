@@ -64,8 +64,8 @@ def records(data: Search, user=record_staff, db=database):
     }[data.sort]
     term = data.term.strip()
     found = db.execute(
-        f"""SELECT s.id,legacy_id,plate,bay,entered,exited,received,demo,b.lot,t.kind,EXISTS(SELECT FROM parkify.upi u WHERE u.stay=s.id AND u.payment IS NOT NULL) AS upi FROM parkify.stays s JOIN parkify.bays b ON b.code=s.bay JOIN parkify.tariffs t ON t.id=s.tariff_id
- WHERE (%(plate)s='' OR position(%(plate)s in plate)>0 OR s.id::text=%(term)s OR legacy_id::text=%(term)s OR bay=%(plate)s)
+        f"""SELECT s.id,s.ticket_number AS "ticketNumber",legacy_id,plate,bay,entered,exited,received,demo,b.lot,t.kind,EXISTS(SELECT FROM parkify.upi u WHERE u.stay=s.id AND u.payment IS NOT NULL) AS upi FROM parkify.stays s JOIN parkify.bays b ON b.code=s.bay JOIN parkify.tariffs t ON t.id=s.tariff_id
+ WHERE (%(plate)s='' OR position(%(plate)s in plate)>0 OR s.id::text=%(term)s OR legacy_id::text=%(term)s OR s.ticket_number::text=%(term)s OR bay=%(plate)s)
  AND (%(state)s='all' OR (exited IS NULL)=(%(state)s='active'))
  AND (%(day)s='' OR (entered AT TIME ZONE 'Asia/Kolkata')::date=nullif(%(day)s,'')::date)
  AND (%(lot)s='' OR b.lot=%(lot)s) AND (%(kind)s='' OR t.kind=%(kind)s)

@@ -339,6 +339,11 @@ test('express scanning is idempotent and isolated by role', async () => {
   )
   assert.ok(a.id)
   assert.equal(a.id, b.id)
+  const query = String(a.ticketNumber)
+  assert.match(query, /^[1-9][0-9]{7}$/)
+  assert.equal(a.ticketNumber, b.ticketNumber)
+  assert.equal((await (await call('lookup', { query }, operator)).json())[0].id, a.id)
+  assert.equal((await call('lookup', { query }, kiosk)).status, 400)
   assert.equal((await call('lookup', { query: plate }, kiosk)).status, 400)
   assert.equal(
     (await call('exit', { id: a.id, amount: 100, lost: false, key: uuid() }, kiosk)).status,
@@ -352,6 +357,10 @@ test('express scanning is idempotent and isolated by role', async () => {
   assert.equal((await call('report', undefined, manager)).status, 200)
   const filter = { term: plate, day: '', state: 'paid', offset: 0 }
   assert.equal((await call('records', filter, manager)).status, 200)
+  assert.equal(
+    (await (await call('records', { ...filter, term: query }, manager)).json()).items[0].id,
+    a.id,
+  )
   assert.equal((await (await call('records', filter, records)).json()).items[0].id, a.id)
   assert.equal((await call('release', { id: a.id }, records)).status, 403)
   assert.equal((await (await call('release', { id: a.id }, admin)).json()).simulated, true)

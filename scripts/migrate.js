@@ -10,6 +10,7 @@ const versions = [
   '007_team',
   '008_assistance',
   '009_registration',
+  '010_ticket_numbers',
 ]
 export async function migrate(pool) {
   await transaction(pool, async (db) => {
