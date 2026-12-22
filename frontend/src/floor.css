@@ -363,6 +363,37 @@ small,
 .reader .view.plate:after {
   box-shadow: none;
 }
+.capturedPlate {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 14px;
+  border: 1px solid #90c7aa;
+  border-radius: 14px;
+  background: #eff8ef;
+  margin: 14px 0;
+}
+.reader .capturedPlate {
+  margin: 0;
+}
+.capturedPlate img {
+  width: min(100%, 216px);
+  aspect-ratio: 4;
+  border-radius: 6px;
+}
+.capturedPlate span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+  font-weight: 700;
+}
+.capturedPlate strong {
+  display: block;
+  font-size: 1.2rem;
+  letter-spacing: 0.04em;
+}
 .visionResult {
   background: #e6f4e4;
   padding: 10px;

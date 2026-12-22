@@ -213,6 +213,7 @@ test('on-device OCR and camera scan of the issued QR, no replay', async ({ page 
           ctx.fillText('KA12AB3456', 480, 305)
         }
         const stream = c.captureStream(5)
+        window.cameraTrack = stream.getVideoTracks()[0]
         setInterval(() => ctx.fillRect(0, 0, 1, 1), 200)
         return stream
       },
@@ -220,19 +221,35 @@ test('on-device OCR and camera scan of the issued QR, no replay', async ({ page 
   })
   await signIn(page, 'operator')
   await page.goto('/')
+  let releaseModel
+  const modelReady = new Promise((resolve) => {
+    releaseModel = resolve
+  })
+  await page.route('**/vehicle-model/model.json', async (route) => {
+    await modelReady
+    await route.continue()
+  })
   await page.getByText('Entry gate · Generate ticket').click()
   await expect(page).toHaveURL(/\/entry\?camera=1$/)
   await page.waitForFunction(() => !!document.querySelector('video')?.videoWidth)
   await expect(page.getByText(/Capture plate|Detect vehicle type/)).toHaveCount(0)
+  const captured = page.locator('.capturedPlate')
+  await expect(captured).toContainText('Image captured', { timeout: 45000 })
+  await expect(captured).toContainText('KA12AB3456')
+  await expect(page.getByText('Identifying vehicle type…')).toBeVisible()
+  await expect(captured.locator('img')).toHaveJSProperty('naturalWidth', 960)
+  expect(await page.evaluate(() => window.cameraTrack.readyState)).toBe('ended')
+  releaseModel()
   await expect(page.getByLabel('Vehicle registration')).toHaveValue('KA12AB3456', {
     timeout: 45000,
   })
   await expect(page.locator('video')).toHaveCount(0)
   await expect(page.locator('.stub')).toHaveCount(0)
-  await expect(page.getByText(/Plate detected/)).toBeVisible()
+  await expect(captured).toBeVisible()
   await page.getByText('Three-wheeler', { exact: true }).click()
   await page.getByText('Generate ticket').click()
   await expect(page.getByText(/Valid till/)).toBeVisible()
+  await expect(captured).toHaveCount(0)
   await page
     .locator('.stub svg')
     .first()

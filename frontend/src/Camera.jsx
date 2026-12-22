@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react'
-import { Camera as CameraIcon } from 'lucide-react'
+import { Camera as CameraIcon, CircleCheck } from 'lucide-react'
 import { registration } from '../shared/plate.js'
 function frame(video, plate, scale = 0.9) {
   const canvas = document.createElement('canvas')
@@ -55,10 +55,25 @@ function vehicleFrame(video) {
   return canvas
 }
 
+export function CapturedPlate({ capture }) {
+  return (
+    <div className="capturedPlate">
+      <img src={capture.image} alt="Captured registration plate" />
+      <div>
+        <span>
+          <CircleCheck size={17} aria-hidden="true" /> Image captured
+        </span>
+        <strong>{capture.number}</strong>
+      </div>
+    </div>
+  )
+}
+
 export function Camera({ plate, onRead, autoOpen = false, onStart, onClose }) {
   const video = useRef(null)
   const [open, toggle] = useState(autoOpen)
   const [note, status] = useState('')
+  const [capture, setCapture] = useState(null)
   const [error, fail] = useState('')
   const callback = useRef(onRead)
   callback.current = onRead
@@ -88,12 +103,12 @@ export function Camera({ plate, onRead, autoOpen = false, onStart, onClose }) {
       toggle(false)
       fail(text)
     }
-    function finish(value, vehicle) {
+    function finish(value, vehicle, snapshot) {
       if (cancelled) return
       stop()
       toggle(false)
       fail('')
-      callback.current(value, vehicle)
+      callback.current(value, vehicle, snapshot)
     }
     async function start() {
       status('Starting camera…')
@@ -126,11 +141,12 @@ export function Camera({ plate, onRead, autoOpen = false, onStart, onClose }) {
         }
         reader = worker
         clearTimeout(timeout)
-        status('Scanning automatically. Keep the plate inside the guide.')
+        status('Reading the plate… Keep it inside the guide.')
       } else {
         decode = (await import('jsqr')).default
         status('Centre the printed ticket QR. It scans automatically.')
       }
+      const started = performance.now()
       async function scan() {
         if (cancelled) return
         if (!document.hidden && v.readyState >= 2 && v.videoWidth && v.currentTime !== lastTime) {
@@ -146,29 +162,40 @@ export function Camera({ plate, onRead, autoOpen = false, onStart, onClose }) {
             const { data } = await reader.recognize(image)
             clearTimeout(timeout)
             if (cancelled) return
-            const number = registration(data.text.trim()).number
+            const text = data.text.trim().replace(/[^A-Z0-9]/g, '')
+            const number = registration(text).number
             if (number && number === lastPlate && !document.hidden) {
-              status('Plate read. Identifying vehicle type…')
+              // Stop capture before inference. Only the plate crop stays in the review form.
+              const snapshot = { number, image: image.toDataURL('image/jpeg', 0.86) }
+              setCapture(snapshot)
+              status('Identifying vehicle type…')
+              stream.getTracks().forEach((track) => track.stop())
+              void reader.terminate()
+              reader = null
               const vision = import('./VehicleVision.js')
                 .then((m) => m.classifyVehicle(full))
                 .catch(() => undefined)
               const result = await Promise.race([
                 vision,
                 new Promise((resolve) => {
-                  timeout = setTimeout(resolve, 10000)
+                  timeout = setTimeout(resolve, 6000)
                 }),
               ])
-              finish(number, result)
+              finish(number, result, snapshot)
               return
             }
             // Try a tighter crop when a full vehicle is in view. Confirm on the same crop.
             if (!number) crop = (crop + 1) % scales.length
             lastPlate = number
-            status(
-              number
-                ? 'Hold still to confirm the plate…'
-                : 'Scanning automatically. Keep the plate inside the guide.',
-            )
+            if (number) {
+              status(`Plate detected · ${number}. Hold still to confirm.`)
+            } else if (text.length >= 4 && text.length <= 12) {
+              status(`Text detected · ${text}. Keep the entire plate in view.`)
+            } else if (performance.now() - started > 8000) {
+              status('Plate unclear. Move closer, reduce glare or enter the number below.')
+            } else {
+              status('Reading the plate… Keep it inside the guide.')
+            }
           } else {
             const image = frame(v, false).getImageData(0, 0, 640, 640)
             const qr = decode(image.data, 640, 640)
@@ -193,9 +220,13 @@ export function Camera({ plate, onRead, autoOpen = false, onStart, onClose }) {
     <div className="reader">
       {open && (
         <>
-          <div className={plate ? 'view plate' : 'view'}>
-            <video ref={video} muted playsInline />
-          </div>
+          {capture ? (
+            <CapturedPlate capture={capture} />
+          ) : (
+            <div className={plate ? 'view plate' : 'view'}>
+              <video ref={video} muted playsInline />
+            </div>
+          )}
           <p role="status">{note}</p>
         </>
       )}
@@ -204,13 +235,20 @@ export function Camera({ plate, onRead, autoOpen = false, onStart, onClose }) {
         type="button"
         onClick={() => {
           fail('')
+          setCapture(null)
           if (!open) onStart?.()
           else onClose?.()
           toggle(!open)
         }}
       >
         <CameraIcon size={18} />
-        {open ? 'Close camera' : plate ? 'Scan vehicle' : 'Scan ticket QR'}
+        {open
+          ? capture
+            ? 'Cancel scan'
+            : 'Close camera'
+          : plate
+            ? 'Scan vehicle'
+            : 'Scan ticket QR'}
       </button>
       {error && <p role="alert">{error}</p>}
     </div>

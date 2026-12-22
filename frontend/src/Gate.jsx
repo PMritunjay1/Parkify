@@ -4,7 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { Printer } from 'lucide-react'
 import { VehiclePicker, labels } from './Availability.jsx'
 import { cash, api, message, time } from './client.js'
-import { Camera } from './Camera.jsx'
+import { Camera, CapturedPlate } from './Camera.jsx'
 import { RequestHelp } from './Help.jsx'
 import { Checkout } from './Checkout.jsx'
 import { registration } from '../shared/plate.js'
@@ -107,6 +107,7 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
   const [held, hold] = useState(false)
   const [rates, load] = useState([])
   const [review, confirmPlate] = useState(false)
+  const [capture, setCapture] = useState(null)
   const [suggestion, setSuggestion] = useState()
   const [parked, setParked] = useState(false)
   useEffect(() => {
@@ -153,6 +154,7 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
     open(false)
     hold(false)
     confirmPlate(false)
+    setCapture(null)
     setSuggestion(undefined)
     rekey(crypto.randomUUID())
     count(30)
@@ -220,11 +222,12 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
               onStart={() => {
                 if (entry) setAutoScan(true)
               }}
-              onRead={(value, result) => {
+              onRead={(value, result, snapshot) => {
                 setInput(value)
                 fail('')
                 rekey(crypto.randomUUID())
                 if (entry) {
+                  setCapture(snapshot)
                   confirmPlate(true)
                   setSuggestion(result)
                   choose(result?.kind ?? '')
@@ -232,6 +235,7 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
               }}
             />
           )}
+          {capture && <CapturedPlate capture={capture} />}
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -272,6 +276,7 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
                   disabled={busy}
                   onChange={(e) => {
                     setInput(e.target.value)
+                    setCapture(null)
                     if (entry && !e.target.value) {
                       setSuggestion(undefined)
                       confirmPlate(false)
@@ -295,8 +300,8 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
                   <div className="between">
                     <strong>
                       {kind
-                        ? 'Plate detected. Check the details below.'
-                        : 'Plate detected. Select the vehicle type.'}
+                        ? 'Check the registration and vehicle type.'
+                        : 'Select the vehicle type to continue.'}
                     </strong>
                     <button type="button" className="quiet" disabled={busy} onClick={next}>
                       Scan again
