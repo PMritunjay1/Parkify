@@ -6,7 +6,8 @@ Parkify coordinates parking across multiple gates. Drivers check availability by
 
 ## How it works
 
-- The camera reads the plate and suggests a vehicle class on the device. Staff can correct the result or enter it manually.
+- The entry camera looks for two matching plate readings and suggests a vehicle class on the device. Staff check the details and press **Generate ticket**. If the model is unsure, select a class manually.
+- Entry accepts common Indian state, Union Territory and BH registrations. The app validates the format without querying a government registry. Only an active stay blocks a second admission. Unused passes and completed stays do not.
 - At entry, the API checks current capacity and chooses the lot with the lowest projected occupancy for that vehicle class. PostgreSQL locks and unique indexes protect against two gates assigning the same bay.
 - At exit, the server calculates the charge using the tariff saved at entry. New tickets include a ten-minute grace period and a weekly cap.
 - Managers review occupancy, handle gate requests, approve attendants and export weekly reports. Public maps omit vehicle registrations.

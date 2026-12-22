@@ -105,7 +105,7 @@ test('operator entry, QR lookup, settlement and logout', async ({ page }) => {
   await expect(page.getByText('Admin', { exact: true })).toHaveCount(0)
   await page.clock.install()
   await page.getByLabel('Vehicle registration').fill('DL01AB2345')
-  await page.getByText(/Assign bay/).click()
+  await page.getByText('Generate ticket').click()
   await expect(page.locator('.ticket svg').first()).toBeVisible()
   await expect(page.locator('code')).toBeHidden()
   await page.getByText('Ticket ID for manual lookup').click()
@@ -113,7 +113,16 @@ test('operator entry, QR lookup, settlement and logout', async ({ page }) => {
   await page.clock.fastForward(30001)
   await expect(page.getByLabel('Vehicle registration')).toHaveValue('')
   await expect(page.locator('.ticket')).toHaveCount(0)
-  await page.getByText('Search & exit').click()
+  await page.getByLabel('Vehicle registration').fill('xx00bf4321')
+  await page.getByText('Generate ticket').click()
+  await expect(page.getByRole('alert')).toContainText('Unknown state')
+  await page.getByLabel('Vehicle registration').fill('dl 1-ab2345')
+  await page.clock.fastForward(500)
+  await expect(page.getByRole('alert')).toContainText('active ticket')
+  await page.getByText('Generate ticket').click()
+  await expect(page.getByRole('alert')).toContainText('already parked')
+  await expect(page.locator('.ticket')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Search & exit' }).click()
   await page.getByLabel('Registration or ticket ID').fill(id)
   await page.getByText('Find tickets').click()
   await page.getByText(/release bay/).click()
@@ -144,6 +153,9 @@ test('admin reports, maintenance and inbox', async ({ page }) => {
 })
 test('express pass, dedicated pages and manager reporting', async ({ page }) => {
   await page.goto('/express.html')
+  await page.getByLabel('Vehicle registration').fill('UP52BF123')
+  await page.getByText('Generate QR pass').click()
+  await expect(page.getByRole('alert')).toContainText('four final digits')
   await page.getByLabel('Vehicle registration').fill('KA01AB8888')
   await page.getByText('Generate QR pass').click()
   await expect(page.locator('code')).toBeHidden()
@@ -156,7 +168,7 @@ test('express pass, dedicated pages and manager reporting', async ({ page }) => 
   await page.getByText('Sign in', { exact: true }).click()
   await expect(page.getByText('Express pass ready')).toBeVisible()
   await expect(page.locator('body')).not.toContainText(pass)
-  await page.getByText(/Assign bay/).click()
+  await page.getByText('Generate ticket').click()
   await expect(page.getByText('KA01AB8888')).toBeVisible()
   await page.getByRole('button', { name: 'New entry' }).click()
   await expect(page.getByLabel('Vehicle registration')).toBeFocused()
@@ -211,14 +223,15 @@ test('on-device OCR and camera scan of the issued QR, no replay', async ({ page 
   await page.getByText('Entry gate · Generate ticket').click()
   await expect(page).toHaveURL(/\/entry\?camera=1$/)
   await page.waitForFunction(() => !!document.querySelector('video')?.videoWidth)
-  await page.getByText('Detect vehicle type').click()
-  await expect(page.getByText(/Type uncertain|Vehicle detected/)).toBeVisible({ timeout: 40000 })
-  await page.getByText('Capture plate').click()
+  await expect(page.getByText(/Capture plate|Detect vehicle type/)).toHaveCount(0)
   await expect(page.getByLabel('Vehicle registration')).toHaveValue('KA12AB3456', {
-    timeout: 20000,
+    timeout: 45000,
   })
+  await expect(page.locator('video')).toHaveCount(0)
+  await expect(page.locator('.stub')).toHaveCount(0)
+  await expect(page.getByText(/Plate detected/)).toBeVisible()
   await page.getByText('Three-wheeler', { exact: true }).click()
-  await page.getByText(/Assign bay/).click()
+  await page.getByText('Generate ticket').click()
   await expect(page.getByText(/Valid till/)).toBeVisible()
   await page
     .locator('.stub svg')
@@ -238,11 +251,36 @@ test('on-device OCR and camera scan of the issued QR, no replay', async ({ page 
   await page.getByText('Next vehicle').click()
   await expect(page.getByText(/Barrier remains closed/)).toBeVisible()
 })
+test('manual correction stops automatic scanning and ignores a late camera grant', async ({
+  page,
+}) => {
+  await signIn(page, 'operator')
+  await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    const stream = canvas.captureStream()
+    window.track = stream.getVideoTracks()[0]
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      value: () =>
+        new Promise((resolve) => {
+          window.allow = () => resolve(stream)
+        }),
+    })
+  })
+  await page.getByRole('button', { name: 'Scan vehicle' }).click()
+  await page.waitForFunction(() => !!window.allow)
+  const input = page.getByLabel('Vehicle registration')
+  await input.fill('MH12CD4567')
+  await page.evaluate(() => window.allow())
+  await page.waitForFunction(() => window.track.readyState === 'ended')
+  await expect(input).toHaveValue('MH12CD4567')
+  await expect(page.locator('video')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Generate ticket' })).toBeEnabled()
+})
 test('camera denial leaves manual lane working and paid demo exits show no revenue', async ({
   page,
 }) => {
   await signIn(page, 'operator')
-  await page.getByText('Search & exit').click()
+  await page.getByRole('link', { name: 'Search & exit' }).click()
   await page.evaluate(() =>
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
       value: async () => {

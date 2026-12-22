@@ -7,6 +7,7 @@ import { cash, api, message, time } from './client.js'
 import { Camera } from './Camera.jsx'
 import { RequestHelp } from './Help.jsx'
 import { Checkout } from './Checkout.jsx'
+import { registration } from '../shared/plate.js'
 function Ticket({ stay, entry }) {
   const valid = new Date(Date.parse(stay.entered) + 7 * 86400000).toISOString()
   const weekly = stay.rate.policy === 'weekly'
@@ -78,6 +79,8 @@ function Ticket({ stay, entry }) {
 export function Gate({ admin, kiosk, mode, autoCamera = false }) {
   const entry = mode === 'entry'
   const [kind, choose] = useState('Compact')
+  const [autoScan, setAutoScan] = useState(autoCamera)
+  const alertRef = useRef(null)
   const scanner = useRef(null)
   const submitButton = useRef(null)
   const [input, setInput] = useState(() =>
@@ -94,7 +97,8 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
   const [rows, setRows] = useState([])
   const referenceReady = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(input.trim())
   useEffect(() => {
-    if (!rows.length) (referenceReady ? submitButton : scanner).current?.focus()
+    if (!rows.length && (!entry || !autoScan || referenceReady))
+      (referenceReady ? submitButton : scanner).current?.focus()
   }, [referenceReady, rows])
   const [key, rekey] = useState(() => crypto.randomUUID())
   const [error, fail] = useState('')
@@ -104,6 +108,29 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
   const [rates, load] = useState([])
   const [review, confirmPlate] = useState(false)
   const [suggestion, setSuggestion] = useState()
+  const [parked, setParked] = useState(false)
+  useEffect(() => {
+    if (error || parked) alertRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [error, parked])
+  const normalized =
+    entry && !referenceReady && !rows.length ? registration(input).number : undefined
+  useEffect(() => {
+    setParked(false)
+    if (!normalized) return
+    let current = true
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api('entry/check', { plate: normalized })
+        if (current) setParked(result.parked)
+      } catch {
+        // The admission transaction always checks again, even if the preview is offline.
+      }
+    }, 450)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [normalized])
   const [rateError, setRateError] = useState('')
   const refreshRates = () => {
     setRateError('')
@@ -132,7 +159,7 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
     choose('Compact')
   }
   useEffect(() => {
-    if (!rows.length && !busy) scanner.current?.focus()
+    if (!rows.length && !busy && !autoScan) scanner.current?.focus()
     if (!entry || rows.length || busy) return
     refreshRates()
   }, [entry, rows, busy])
@@ -154,13 +181,19 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
   }, [rows, input, error, entry, busy, opening, held, kiosk])
   async function submit(value) {
     if (busy) return
+    if (entry && !referenceReady) {
+      const parsed = registration(value)
+      if (parsed.error) return fail(parsed.error)
+      if (!kind) return fail('Select the vehicle type before generating the ticket.')
+      value = parsed.number
+    }
     wait(true)
     fail('')
     try {
       if (entry) {
         const stay = await api(
           'entry',
-          value.trim().length === 36 ? { pass: value.trim() } : { plate: value, kind, key },
+          referenceReady ? { pass: value.trim() } : { plate: value, kind, key },
         )
         setRows([stay])
         try {
@@ -179,24 +212,26 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
       {!rows.length ? (
         <>
           <h1>{title}</h1>
-          <Camera
-            plate={entry}
-            autoOpen={autoCamera}
-            onVehicle={(result) => {
-              setSuggestion(result)
-              if (result) {
-                choose(result.kind)
+          {(!entry || (!input && !busy)) && (
+            <Camera
+              plate={entry}
+              autoOpen={autoScan}
+              onClose={() => setAutoScan(false)}
+              onStart={() => {
+                if (entry) setAutoScan(true)
+              }}
+              onRead={(value, result) => {
+                setInput(value)
+                fail('')
                 rekey(crypto.randomUUID())
-              }
-            }}
-            onRead={(value) => {
-              setInput(value)
-              fail('')
-              rekey(crypto.randomUUID())
-              if (entry) confirmPlate(true)
-              else void submit(value)
-            }}
-          />
+                if (entry) {
+                  confirmPlate(true)
+                  setSuggestion(result)
+                  choose(result?.kind ?? '')
+                } else void submit(value)
+              }}
+            />
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -220,6 +255,8 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
                 <input
                   required
                   ref={scanner}
+                  aria-invalid={!!error || parked}
+                  aria-describedby={error || parked ? 'gate-error' : undefined}
                   maxLength={40}
                   placeholder={
                     entry
@@ -235,16 +272,36 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
                   disabled={busy}
                   onChange={(e) => {
                     setInput(e.target.value)
+                    if (entry && !e.target.value) {
+                      setSuggestion(undefined)
+                      confirmPlate(false)
+                      choose('Compact')
+                    }
                     fail('')
                     rekey(crypto.randomUUID())
                   }}
                 />
               </label>
             )}
+            {(error || parked) && (
+              <p role="alert" id="gate-error" ref={alertRef}>
+                {error ||
+                  'This vehicle already has an active ticket. Complete checkout before creating another.'}
+              </p>
+            )}
             {entry && !referenceReady && (
               <>
                 {review && (
-                  <strong>Check the plate and select the vehicle type before issuing.</strong>
+                  <div className="between">
+                    <strong>
+                      {kind
+                        ? 'Plate detected. Check the details below.'
+                        : 'Plate detected. Select the vehicle type.'}
+                    </strong>
+                    <button type="button" className="quiet" disabled={busy} onClick={next}>
+                      Scan again
+                    </button>
+                  </div>
                 )}
                 {suggestion && (
                   <p className="visionResult">
@@ -255,30 +312,36 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
                 <VehiclePicker
                   kind={kind}
                   choose={(k) => {
+                    if (busy) return
+                    setSuggestion(undefined)
                     choose(k)
                     rekey(crypto.randomUUID())
                   }}
                 />
-                <div className="laneRate">
-                  <b>{labels[kind]} · Parking rates</b>
-                  {rate ? (
-                    <Rules rate={rate} />
-                  ) : rateError ? (
-                    <>
-                      <p role="alert">{rateError}</p>
-                      <button type="button" className="outline" onClick={refreshRates}>
-                        Retry parking rates
-                      </button>
-                    </>
-                  ) : (
-                    <p>Loading prices…</p>
-                  )}
-                </div>
+                {kind && (
+                  <div className="laneRate">
+                    <b>{labels[kind]} · Parking rates</b>
+                    {rate ? (
+                      <Rules rate={rate} />
+                    ) : rateError ? (
+                      <>
+                        <p role="alert">{rateError}</p>
+                        <button type="button" className="outline" onClick={refreshRates}>
+                          Retry parking rates
+                        </button>
+                      </>
+                    ) : (
+                      <p>Loading prices…</p>
+                    )}
+                  </div>
+                )}
               </>
             )}
-            {error && <p role="alert">{error}</p>}
-            <button ref={submitButton} disabled={busy || (entry && !rate && !referenceReady)}>
-              {busy ? 'Checking…' : entry ? 'Assign bay & generate ticket' : 'Find tickets'}
+            <button
+              ref={submitButton}
+              disabled={busy || (entry && !referenceReady && (!rate || !kind))}
+            >
+              {busy ? 'Checking…' : entry ? 'Generate ticket' : 'Find tickets'}
             </button>
           </form>
         </>
@@ -302,6 +365,12 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
               <button onClick={next}>New entry</button>
               <small>Auto reset in {seconds}s</small>
             </div>
+          )}
+          {entry && rows[0].replayed && (
+            <p role="status">
+              This request was already processed. Showing the original ticket. No additional bay was
+              assigned.
+            </p>
           )}
           {rows.map((stay) => (
             <div key={stay.id}>

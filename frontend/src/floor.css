@@ -359,11 +359,7 @@ small,
   font-size: 15px;
   margin: 10px 0;
 }
-.cameraControls {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
+
 .reader .view.plate:after {
   box-shadow: none;
 }
@@ -410,9 +406,7 @@ small,
   .panel h1 {
     margin-bottom: 18px;
   }
-  .cameraControls {
-    grid-template-columns: 1fr;
-  }
+
   .floor .levels button {
     font-size: 14px;
     min-height: 44px;
