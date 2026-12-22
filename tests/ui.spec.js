@@ -223,6 +223,39 @@ test('express pass, dedicated pages and manager reporting', async ({ page }) => 
   await page.getByText('Download CSV').click()
   expect((await exportFile).suggestedFilename()).toBe('parkify-week.csv')
 })
+test('camera reads both rows of a plate below the centre of the frame', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.route('**/api/session', (route) =>
+    route.fulfill({ json: { username: 'operator', role: 'operator' } }),
+  )
+  await page.route('**/api/assistance', (route) => route.fulfill({ json: [] }))
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 960
+      canvas.height = 540
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = '#333'
+      ctx.fillRect(0, 0, 960, 540)
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(260, 200, 440, 240)
+      ctx.fillStyle = '#111'
+      ctx.textAlign = 'center'
+      ctx.font = 'bold 92px Arial'
+      ctx.fillText('KA12A', 480, 300)
+      ctx.fillText('B3456', 480, 410)
+      const stream = canvas.captureStream(5)
+      setInterval(() => ctx.fillRect(0, 0, 1, 1), 200)
+      return stream
+    }
+  })
+  await page.goto('/entry?camera=1')
+  await expect(page.locator('.capturedPlate')).toContainText('KA12AB3456', { timeout: 45000 })
+  await expect(page.getByLabel('Vehicle registration')).toHaveValue('KA12AB3456', {
+    timeout: 10000,
+  })
+  await expect(page.locator('.stub')).toHaveCount(0)
+})
 test('on-device OCR and camera scan of the issued QR, no replay', async ({ page }) => {
   test.setTimeout(90000)
   await page.addInitScript(() => {

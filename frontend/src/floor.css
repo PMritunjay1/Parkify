@@ -374,7 +374,7 @@ small,
 }
 .capturedPlate img {
   width: min(100%, 216px);
-  aspect-ratio: 4;
+  height: auto;
   border-radius: 6px;
 }
 .capturedPlate span {

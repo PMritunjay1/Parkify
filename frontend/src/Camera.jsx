@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from 'react'
 import { Camera as CameraIcon, CircleCheck } from 'lucide-react'
 import { registration } from '../shared/plate.js'
+import { findPlate, stackedPlate, readStacked } from './stackedPlate.js'
 function frame(video, plate, scale = 0.9) {
   const canvas = document.createElement('canvas')
   const w = video.videoWidth,
@@ -39,7 +40,11 @@ async function plateReader() {
       tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
       tessedit_pageseg_mode: PSM.SINGLE_LINE,
     })
-    return worker
+    return {
+      recognize: (image, stacked) =>
+        worker.recognize(image, stacked ? { tessedit_pageseg_mode: PSM.SINGLE_BLOCK } : {}),
+      terminate: () => worker.terminate(),
+    }
   } catch (error) {
     await worker.terminate()
     throw error
@@ -89,6 +94,7 @@ export function Camera({ plate, onRead, autoOpen = false, onStart, onClose }) {
       timeout
     const scales = [0.9, 0.5, 0.28]
     let crop = 0
+    let attempt = 0
     const stop = () => {
       cancelled = true
       clearTimeout(timer)
@@ -153,17 +159,22 @@ export function Camera({ plate, onRead, autoOpen = false, onStart, onClose }) {
           lastTime = v.currentTime
           if (plate) {
             // OCR and classification must describe the same vehicle, even if it moves.
-            const full = lastPlate ? vehicleFrame(v) : null
-            const image = frame(v, true, scales[crop]).canvas
+            const full = vehicleFrame(v)
+            // Alternate stacked and single-line reads. Retry without the side band
+            // on the next stacked pass, keeping the successful crop for confirmation.
+            const box = attempt % 2 === 0 && findPlate(full)
+            const image = box
+              ? stackedPlate(full, box, attempt % 4 === 2)
+              : frame(v, true, scales[crop]).canvas
             timeout = setTimeout(
               () => unavailable('Plate reader stopped responding. Retry or use manual entry.'),
               12000,
             )
-            const { data } = await reader.recognize(image)
+            const { data } = await reader.recognize(image, !!box)
             clearTimeout(timeout)
             if (cancelled) return
             const text = data.text.trim().replace(/[^A-Z0-9]/g, '')
-            const number = registration(text).number
+            const number = box ? readStacked(data.text) : registration(text).number
             if (number && number === lastPlate && !document.hidden) {
               // Stop capture before inference. Only the plate crop stays in the review form.
               const snapshot = { number, image: image.toDataURL('image/jpeg', 0.86) }
@@ -185,14 +196,17 @@ export function Camera({ plate, onRead, autoOpen = false, onStart, onClose }) {
               return
             }
             // Try a tighter crop when a full vehicle is in view. Confirm on the same crop.
-            if (!number) crop = (crop + 1) % scales.length
+            if (!number) {
+              if (!box) crop = (crop + 1) % scales.length
+              attempt++
+            }
             lastPlate = number
             if (number) {
               status(`Plate detected · ${number}. Hold still to confirm.`)
+            } else if (performance.now() - started > 4000) {
+              status('Plate unclear. Centre both rows, reduce glare or type the number below.')
             } else if (text.length >= 4 && text.length <= 12) {
-              status(`Text detected · ${text}. Keep the entire plate in view.`)
-            } else if (performance.now() - started > 8000) {
-              status('Plate unclear. Move closer, reduce glare or enter the number below.')
+              status('Text detected. Keep the entire plate in view.')
             } else {
               status('Reading the plate… Keep it inside the guide.')
             }

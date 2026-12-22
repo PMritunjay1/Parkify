@@ -301,7 +301,7 @@ export function Gate({ admin, kiosk, mode, autoCamera = false }) {
                     <strong>
                       {kind
                         ? 'Check the registration and vehicle type.'
-                        : 'Select the vehicle type to continue.'}
+                        : 'Vehicle type unclear. Select it below to continue.'}
                     </strong>
                     <button type="button" className="quiet" disabled={busy} onClick={next}>
                       Scan again

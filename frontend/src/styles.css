@@ -716,7 +716,8 @@ summary {
 }
 .view.plate:after {
   width: 90%;
-  aspect-ratio: 4;
+  height: 72%;
+  aspect-ratio: auto;
 }
 .lane .picker {
   display: grid;
