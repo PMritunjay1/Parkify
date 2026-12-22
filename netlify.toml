@@ -1,12 +1,13 @@
 [build]
-  command = "npm run build"
+  command = "npm run build && python scripts/package_python.py"
   publish = "dist"
   functions = "netlify/functions"
 [build.environment]
   NODE_VERSION = "24"
+  PYTHON_VERSION = "3.12"
 [functions]
   node_bundler = "esbuild"
-  external_node_modules = ["pg"]
+  included_files = ["backend/*.py", ".python-runtime/*.tar.gz"]
 [[headers]]
   for = "/*"
   [headers.values]

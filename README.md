@@ -2,16 +2,42 @@
 
 [Live demo](https://parkify-iiit.netlify.app/)
 
-Parkify manages vehicle entry, parking and checkout across multiple gates. Drivers can check availability by vehicle class, estimate the cost of a stay and prepare a QR pass in advance.
+Parkify coordinates parking across multiple gates. Drivers check availability by vehicle type, estimate fees and prepare an optional QR pass. Staff confirm arrival, issue printable tickets and scan them at checkout.
 
 ## How it works
 
-1. At entry, staff scan the pass or confirm the plate and vehicle class using the camera or manual input.
-2. The server checks current capacity and assigns a bay in a PostgreSQL transaction. The driver receives a printable QR ticket.
-3. At exit, staff scan the ticket and review the fee. Settlement releases the bay and displays a simulated barrier opening.
+- The camera reads the plate and suggests a vehicle class on the device. Staff can correct the result or enter it manually.
+- At entry, the API checks current capacity and chooses the lot with the lowest projected occupancy for that vehicle class. PostgreSQL locks and unique indexes protect against two gates assigning the same bay.
+- At exit, the server calculates the charge using the tariff saved at entry. New tickets include a ten-minute grace period and a weekly cap.
+- Managers review occupancy, handle gate requests, approve attendants and export weekly reports. Public maps omit vehicle registrations.
 
-Managers review occupancy and revenue, export weekly reports and manage attendants. Public maps omit registration numbers. The demo simulates digital payments and has no physical gate controller.
+The demo uses sample inventory, simulated digital payments and a simulated barrier. A pass expires after 30 minutes and does not reserve a bay.
 
-## Local development
+## Architecture
 
-Use Node.js 24 and run `npm ci` followed by `npm run dev`. Open http://127.0.0.1:5173 and use the temporary credentials printed by the development server. The local PostgreSQL database is disposable.
+```mermaid
+flowchart LR
+  UI["React · JavaScript"] -->|REST /api| API["Python · FastAPI"]
+  API -->|Transactions| DB[("PostgreSQL · Supabase")]
+  API -->|Email verification| Auth["Netlify Identity"]
+```
+
+[Frontend](frontend/src) · [REST API](backend/main.py) · [Database migrations](db) · [Tests](tests)
+
+Netlify serves the nine pages and forwards same-origin requests through a [JavaScript adapter](netlify/functions/api.js) to the FastAPI application. Local development runs FastAPI directly with Uvicorn.
+
+## Run locally
+
+Use Node.js 24 and Python 3.12 or later. Run these commands from the project root with a non-root account.
+
+```sh
+python -m venv .venv
+# Activate with .venv\Scripts\Activate.ps1 on Windows or source .venv/bin/activate on macOS and Linux
+python -m pip install -r requirements.txt
+npm ci
+npm run dev
+```
+
+Open [localhost](http://127.0.0.1:5173). Sign in as `operator` with the temporary password printed in the terminal. The development server uses a fresh local PostgreSQL database. No hosted credentials are required.
+
+Stop the development server before running `npm test` and `npm run e2e`. Browser tests use Chrome on Windows. On Linux or macOS install Chromium with `npx playwright install chromium`.
